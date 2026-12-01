@@ -1,65 +1,93 @@
-#!/usr/bin/env bash
-# Deploy script for VPS (Ubuntu/Debian)
-# Run as a non-root user with docker access
+#!/bin/bash
+# Deploy shared-memory + memory-graph to VPS with HTTPS
+# Domain: redis.nurvan.web.id
 
 set -euo pipefail
 
-# Configuration — set these via environment or edit here
-PROJECT_DIR="${PROJECT_DIR:-$HOME/shared-memory}"
-DOMAIN="${DOMAIN:-memory.example.com}"
-ADMIN_EMAIL="${ADMIN_EMAIL:-admin@$DOMAIN}"
+DOMAIN="redis.nurvan.web.id"
+PROJECT_DIR="/opt/shared-memory"
+COMPOSE_FILE="docker-compose.prod.yml"
 
-echo "=== 1. Install dependencies ==="
-sudo apt update
-sudo apt install -y nginx certbot python3-certbot-nginx ufw docker.io docker-compose-plugin
-sudo usermod -aG docker "$USER"
-echo "⚠️  Logout & login again so docker group takes effect, then re-run this script"
-# newgrp docker  # doesn't work inside script; user must relog
+echo "=== Deploying shared-memory to VPS ==="
+echo "Domain: $DOMAIN"
+echo "Project dir: $PROJECT_DIR"
 
-echo "=== 2. Clone/prepare project ==="
-mkdir -p "$PROJECT_DIR"
+# 1. Create project directory and copy files
+echo "--- Setting up project directory ---"
+sudo mkdir -p "$PROJECT_DIR"
+sudo cp -r . "$PROJECT_DIR/"
 cd "$PROJECT_DIR"
 
-# If files don't exist yet, clone from git or copy via scp
-# Assumption: files are already present (git clone / scp)
-
-echo "=== 3. Configure environment ==="
+# 2. Generate .env if not exists
 if [ ! -f .env ]; then
-    cp .env.example .env
-    echo "EDIT .env WITH STRONG KEYS!"
-    echo "  MCP_API_KEY=$(openssl rand -hex 32)"
-    echo "  ADMIN_API_KEY=$(openssl rand -hex 32)"
-    nano .env
+    echo "--- Generating .env with secure keys ---"
+    cat > .env <<EOF
+# Redis (internal Docker network)
+REDIS_URL=redis://redis:6379
+
+# MCP Server
+MCP_HOST=0.0.0.0
+MCP_PORT=8000
+MCP_TRANSPORT=sse
+
+# Auth - generate secure keys
+MCP_API_KEY=$(openssl rand -hex 32)
+ADMIN_API_KEY=$(openssl rand -hex 32)
+EOF
+    echo ".env created with random API keys"
 fi
 
-echo "=== 4. Build & start Docker ==="
-docker compose up -d --build
+# 3. Stop any existing Redis Commander containers
+echo "--- Taking down Redis Commander (if running) ---"
+docker ps --filter "ancestor=rediscommander/redis-commander" -q | xargs -r docker stop
+docker ps --filter "ancestor=rediscommander/redis-commander" -q | xargs -r docker rm
+docker network disconnect mcp-net $(docker ps --filter "name=redis-commander" -q) 2>/dev/null || true
 
-echo "=== 5. Configure Nginx ==="
-sudo cp nginx/shared-memory.conf /etc/nginx/sites-available/
-sudo ln -sf /etc/nginx/sites-available/shared-memory.conf /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl reload nginx
+# 4. Stop existing services gracefully
+echo "--- Stopping existing services ---"
+docker compose -f "$COMPOSE_FILE" down --remove-orphans 2>/dev/null || true
 
-echo "=== 6. SSL (Let's Encrypt) ==="
-sudo certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "$ADMIN_EMAIL" --redirect
+# 5. Ensure certbot directories exist
+mkdir -p certbot/conf certbot/www
 
-echo "=== 7. Firewall ==="
-sudo ufw allow OpenSSH
-sudo ufw allow 'Nginx Full'
-sudo ufw --force enable
+# 6. Start nginx first to serve ACME challenge
+echo "--- Starting nginx for ACME challenge ---"
+docker compose -f "$COMPOSE_FILE" up -d nginx
 
-echo "=== 8. Verify ==="
-sleep 3
-curl -sI "https://$DOMAIN/sse" | head -1
-curl -s "https://$DOMAIN/health" || true
+# 7. Get SSL certificate (first time only)
+if [ ! -d "certbot/conf/live/$DOMAIN" ]; then
+    echo "--- Obtaining SSL certificate for $DOMAIN ---"
+    docker compose -f "$COMPOSE_FILE" run --rm certbot certonly \
+        --webroot -w /var/www/certbot \
+        --email admin@nurvan.web.id \
+        --agree-tos --no-eff-email \
+        -d "$DOMAIN" \
+        --force-renewal
+else
+    echo "--- SSL certificate already exists ---"
+fi
+
+# 8. Restart nginx with full config (SSL)
+echo "--- Restarting nginx with SSL config ---"
+docker compose -f "$COMPOSE_FILE" restart nginx
+
+# 9. Start all services
+echo "--- Starting all services ---"
+docker compose -f "$COMPOSE_FILE" up -d
+
+# 10. Wait for health checks
+echo "--- Waiting for services to be healthy ---"
+sleep 10
+
+# 11. Verify deployment
+echo "--- Verifying deployment ---"
+docker compose -f "$COMPOSE_FILE" ps
 
 echo ""
-echo "✅ Deploy complete!"
-echo "MCP Server: https://$DOMAIN/sse"
-echo "Health:     https://$DOMAIN/health"
+echo "=== Deployment Complete ==="
+echo "Memory Graph UI: https://$DOMAIN/"
+echo "MCP Server (SSE): https://$DOMAIN/sse"
+echo "MCP Messages: https://$DOMAIN/messages/"
 echo ""
-echo "Test MCP CLI:"
-echo "  export MCP_SERVER_URL=https://$DOMAIN"
-echo "  export MCP_API_KEY=<from .env>"
-echo "  mcp list-tools --server sse:\$MCP_SERVER_URL/sse"
+echo "Check logs: docker compose -f $COMPOSE_FILE logs -f"
+echo "Check cert renewal: docker compose -f $COMPOSE_FILE logs certbot"
