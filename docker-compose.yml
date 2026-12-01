@@ -33,6 +33,20 @@ services:
       - mcp-net
     restart: unless-stopped
 
+  memory-graph-ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    container_name: mcp-memory-graph
+    ports:
+      - "0.0.0.0:8081:8080"   # UI exposed on 8081
+    depends_on:
+      mcp-server:
+        condition: service_started
+    networks:
+      - mcp-net
+    restart: unless-stopped
+
 networks:
   mcp-net:
 
