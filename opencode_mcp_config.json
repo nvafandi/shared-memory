@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "mcp-remote",
-        "https://redis.nurvan.web.id:8443/sse",
+        "https://redis.nurvan.web.id/sse",
         "--header",
         "x-api-key: ${MCP_API_KEY}"
       ],

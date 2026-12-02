@@ -18,8 +18,8 @@ Point `redis.nurvan.web.id` → `103.155.224.225` before running deployment.
 
 | File | Purpose |
 |------|---------|
-| `docker-compose.prod.yml` | Production compose (ports 8080/8443 to avoid host nginx conflict) |
-| `nginx/prod.conf` | Nginx reverse proxy with SSL at `redis.nurvan.web.id:8443` |
+| `docker-compose.prod.yml` | Production compose (ports 80/443, host nginx stopped) |
+| `nginx/prod.conf` | Nginx reverse proxy with SSL at `redis.nurvan.web.id` (Cloudflare) |
 | `deploy_vps.sh` | Automated deployment script |
 | `ui/` | Memory Graph UI (Nginx static container) |
 | `certbot/conf/`, `certbot/www/` | SSL certificate storage |
@@ -72,10 +72,10 @@ mcp-certbot         Up                             80/tcp, 443/tcp
 
 | Service | URL | Status |
 |---------|-----|--------|
-| **Memory Graph UI** | `https://redis.nurvan.web.id:8443/` | 200 ✓ |
-| MCP Server (SSE) | `https://redis.nurvan.web.id:8443/sse` | 200 ✓ |
-| MCP Messages | `https://redis.nurvan.web.id:8443/messages/` | 405 (POST-only) ✓ |
-| Health Check | `https://redis.nurvan.web.id:8443/health` | 200 ✓ |
+| **Memory Graph UI** | `https://redis.nurvan.web.id/` | 200 ✓ |
+| MCP Server (SSE) | `https://redis.nurvan.web.id/sse` | 200 ✓ |
+| MCP Messages | `https://redis.nurvan.web.id/messages/` | 405 (POST-only) ✓ |
+| Health Check | `https://redis.nurvan.web.id/health` | 200 ✓ |
 
 ## Deployment Verified (2026-12-02)
 
@@ -86,11 +86,13 @@ All 5 containers running on VPS `103.155.224.225`:
 | mcp-redis | Up (healthy) |
 | mcp-shared-memory | Up |
 | mcp-memory-graph | Up |
-| mcp-nginx | Up (8080→80, 8443→443) |
+| mcp-nginx | Up (80→80, 443→443) |
 | mcp-certbot | Up |
 
 SSL certificate obtained from Let's Encrypt, expires 2027-03-02.
 Redis Commander takedown complete (no matching containers).
+Host nginx stopped to free ports 80/443 for Docker nginx.
+Cloudflare proxies HTTPS (port 443) to VPS.
 
 ## Important: Memory Graph Internal Port
 
@@ -106,7 +108,7 @@ The `ui/Dockerfile` declares `EXPOSE 8080` and `nginx.conf` declares `listen 808
 
 ## Port Conflict Note
 
-Host nginx on VPS already uses ports 80/443. The Docker Nginx container uses **8080→80** and **8443→443** to avoid conflict. Access via `https://redis.nurvan.web.id:8443/`.
+Host nginx on VPS was using ports 80/443. **Host nginx stopped** (`sudo systemctl stop nginx`) to free ports for Docker nginx. Docker Nginx now uses **80→80** and **443→443**. Access via `https://redis.nurvan.web.id/` (standard port 443, Cloudflare proxied).
 
 ## Manual SSH Deployment (if script fails)
 

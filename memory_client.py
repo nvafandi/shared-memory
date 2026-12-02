@@ -19,7 +19,7 @@ import httpx
 
 load_dotenv()
 
-DEFAULT_URL = "https://redis.nurvan.web.id:8443"
+DEFAULT_URL = "https://redis.nurvan.web.id"
 
 
 def _parse_result(result: Any) -> dict[str, Any]:
