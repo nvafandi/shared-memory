@@ -6,6 +6,7 @@ Plus admin tools: health, stats, keys, flush, export, import
 import hmac
 import json
 import os
+import urllib.parse
 from datetime import UTC, datetime
 from typing import Any
 
@@ -295,11 +296,15 @@ async def admin_import(data: dict, api_key: str = "") -> dict:
 # ===== ENTRYPOINT =====
 
 
+import urllib.parse
+
 class XApiKeyMiddleware:
     """1) Inject api_key from x-api-key header when omitted.
     2) Auto-normalize arguments so BOTH flat and {"params": ...} formats work:
        - set_key / commit_session: wrap flat args into {"params": ...}
        - get_key / del_key / get_session / list_sessions / admin_*: unwrap {"params": ...}
+    3) Normalize session_id from query string (FastMCP SSE returns 32-char hex without dashes,
+       but internal storage uses standard UUID format with dashes).
     """
 
     WRAPPED_TOOLS = ("set_key", "commit_session")
@@ -308,10 +313,30 @@ class XApiKeyMiddleware:
     def __init__(self, app):
         self.app = app
 
+    def _normalize_session_id(self, query_string: bytes) -> bytes:
+        """Normalize session_id in query string from 32-char hex to UUID with dashes."""
+        if not query_string:
+            return query_string
+        try:
+            parsed = urllib.parse.parse_qs(query_string.decode("latin-1"))
+            if "session_id" in parsed:
+                sid = parsed["session_id"][0]
+                # If 32-char hex without dashes, convert to UUID format
+                if len(sid) == 32 and all(c in "0123456789abcdefABCDEF" for c in sid):
+                    normalized = f"{sid[:8]}-{sid[8:12]}-{sid[12:16]}-{sid[16:20]}-{sid[20:]}"
+                    parsed["session_id"] = [normalized]
+                    return urllib.parse.urlencode(parsed, doseq=True).encode("latin-1")
+        except Exception:
+            pass
+        return query_string
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] != "POST":
             await self.app(scope, receive, send)
             return
+
+        # Normalize session_id in query string for /messages/ endpoint
+        scope["query_string"] = self._normalize_session_id(scope.get("query_string", b""))
 
         key = None
         for name, value in scope.get("headers", []):
