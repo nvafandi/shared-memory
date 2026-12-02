@@ -70,12 +70,31 @@ mcp-certbot         Up                             80/tcp, 443/tcp
 
 ## Access Points
 
-| Service | URL |
-|---------|-----|
-| **Memory Graph UI** | `https://redis.nurvan.web.id:8443/` |
-| MCP Server (SSE) | `https://redis.nurvan.web.id:8443/sse` |
-| MCP Messages | `https://redis.nurvan.web.id:8443/messages/` |
-| Health Check | `https://redis.nurvan.web.id:8443/health` |
+| Service | URL | Status |
+|---------|-----|--------|
+| **Memory Graph UI** | `https://redis.nurvan.web.id:8443/` | 200 ✓ |
+| MCP Server (SSE) | `https://redis.nurvan.web.id:8443/sse` | 200 ✓ |
+| MCP Messages | `https://redis.nurvan.web.id:8443/messages/` | 405 (POST-only) ✓ |
+| Health Check | `https://redis.nurvan.web.id:8443/health` | 200 ✓ |
+
+## Deployment Verified (2026-12-02)
+
+All 5 containers running on VPS `103.155.224.225`:
+
+| Container | Status |
+|-----------|--------|
+| mcp-redis | Up (healthy) |
+| mcp-shared-memory | Up |
+| mcp-memory-graph | Up |
+| mcp-nginx | Up (8080→80, 8443→443) |
+| mcp-certbot | Up |
+
+SSL certificate obtained from Let's Encrypt, expires 2027-03-02.
+Redis Commander takedown complete (no matching containers).
+
+## Important: Memory Graph Internal Port
+
+The `ui/Dockerfile` declares `EXPOSE 8080` and `nginx.conf` declares `listen 8080`, but the `nginx:alpine` entrypoint script (`10-listen-on-ipv6-by-default.sh`) overrides this to **listen 80** at runtime. The reverse proxy in `nginx/prod.conf` therefore targets `mcp-memory-graph:80` (not 8080).
 
 ## What the Deployment Does
 
