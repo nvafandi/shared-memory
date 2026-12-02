@@ -1,0 +1,20 @@
+services:
+  9router:
+    image: decolua/9router:latest
+    container_name: 9router
+    restart: unless-stopped
+    ports:
+      - 20128:20128
+    environment:
+      - DATA_DIR=/app/data
+      - PORT=20128
+      - INITIAL_PASSWORD=RahasiaAnda123!
+      - CUSTOM_API_KEY=68afd400c53bb7d0eb05141463c6f23f8f3530329edefb6969b7e1dbec281060
+    volumes:
+      - ./data:/app/data
+    networks:
+      - mcp-net
+
+networks:
+  mcp-net:
+    external: true

@@ -1,2 +1,210 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Dev-Team Shared Memory Graph</title><script src="https://unpkg.com/cytoscape@3.30.0/dist/cytoscape.min.js"></script><script src="https://unpkg.com/cytoscape-cose-bilkent@4.1.0/cytoscape-cose-bilkent.min.js"></script><style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0d1117;color:#c9d1d9;height:100vh;display:flex}#cy{flex:1;min-width:0}.sidebar{width:360px;background:#161b22;border-left:1px solid #30363d;display:flex;flex-direction:column;overflow:hidden}.sidebar-header{padding:16px;border-bottom:1px solid #30363d;font-weight:600;font-size:14px}.sidebar-content{flex:1;overflow-y:auto;padding:16px}.node-detail{display:none}.node-detail.active{display:block}.detail-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #21262d}.detail-label{color:#8b949e;font-size:12px}.detail-value{font-family:monospace;font-size:12px;word-break:break-all;max-width:200px}.legend{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid #30363d;font-size:11px}.legend-item{display:flex;align-items:center;gap:6px}.legend-color{width:12px;height:12px;border-radius:3px}.controls{padding:12px 16px;border-top:1px solid #30363d;display:flex;gap:8px;flex-wrap:wrap}button{background:#238636;border:none;color:white;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500}button:hover{background:#2ea043}button.secondary{background:#30363d}button.secondary:hover{background:#484f58}.status-indicator{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:#238636;border-radius:6px;font-size:12px}.status-indicator.error{background:#da3633}.status-indicator.warning{background:#d29922}.pulse{animation:pulse 1.5s infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}.empty-state{text-align:center;color:#8b949e;padding:40px}.search-box{width:100%;padding:8px 12px;background:#0d1117;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;font-size:13px;margin-bottom:12px}.search-box:focus{outline:none;border-color:#58a6ff}.node-type-badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:10px;font-weight:600;text-transform:uppercase}.type-session{background:#1f6feb}.type-agent{background:#a371f7}.type-data{background:#238636}.type-pipeline{background:#d29922}.type-decision{background:#8957e5}.type-practice{background:#3fb950}.last-updated{background:#da3633;color:white;padding:2px 6px;border-radius:3px;font-size:10px}</style></head><body><div id="cy"></div><div class="sidebar"><div class="sidebar-header"><div id="statusIndicator" class="status-indicator warning">Loading...</div></div><div class="sidebar-content"><input type="text" class="search-box" id="searchBox" placeholder="Search nodes..."><div class="node-detail active" id="emptyState"><div class="empty-state"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom:12px;opacity:0.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg><p>Click a node to see details</p></div></div><div class="node-detail" id="nodeDetail"><div class="detail-row"><span class="detail-label">Node ID</span><span class="detail-value" id="detailId"></span></div><div class="detail-row"><span class="detail-label">Type</span><span class="detail-value"><span class="node-type-badge" id="detailType"></span></div><div class="detail-row"><span class="detail-label">Key Pattern</span><span class="detail-value" id="detailKey"></span></div><div class="detail-row"><span class="detail-label">Writer(s)</span><span class="detail-value" id="detailWriters"></span></div><div class="detail-row"><span class="detail-label">Reader(s)</span><span class="detail-value" id="detailReaders"></span></div><div class="detail-row"><span class="detail-label">TTL</span><span class="detail-value" id="detailTtl"></span></div><div class="detail-row"><span class="detail-label">Last Updated</span><span class="detail-value" id="detailUpdated"></span></div><div class="detail-row"><span class="detail-label">Sample Data</span><span class="detail-value" id="detailData"></span></div></div></div><div class="legend" id="legend"></div><div class="controls"><button id="refreshBtn">Refresh</button><button id="fitBtn" class="secondary">Fit View</button><button id="layoutBtn" class="secondary">Relayout</button><button id="exportBtn" class="secondary">Export JSON</button></div></div><script>const NODE_TYPES={session:{color:'#1f6feb',label:'Session',shape:'ellipse'},pipeline:{color:'#d29922',label:'Pipeline',shape:'diamond'},agent:{color:'#a371f7',label:'Agent',shape:'rectangle'},data:{color:'#238636',label:'Data Key',shape:'round-rectangle'},decision:{color:'#8957e5',label:'Decision',shape:'hexagon'},practice:{color:'#3fb950',label:'Best Practice',shape:'hexagon'}};const AGENT_STAGES=['orchestrator','analyst','developer','tester','reviewer','security'];const PIPELINE_STAGES=['triage','plan','analysis','implementation','test-results','review','security'];let cy=null,graphData={nodes:[],edges:[]},lastUpdateTimes=new Map(),selectedNode=null;function initCytoscape(){cy=cytoscape({container:document.getElementById('cy'),elements:[],style:[{selector:'node',style:{'label':'data(label)','font-size':'11px','font-weight':500,'color':'#c9d1d9','text-outline-color':'#0d1117','text-outline-width':2,'text-valign':'center','text-halign':'center','background-color':'data(color)','border-width':2,'border-color':'#0d1117','shape':'data(shape)','width':'data(size)','height':'data(size)','overlay-padding':6,'z-index':10}},{selector:'node:selected',style:{'border-color':'#58a6ff','border-width':3,'z-index':100}},{selector:'.recently-updated',style:{'border-color':'#f78166','border-width':4,'background-color':'#da3633'}},{selector:'edge',style:{'width':1.5,'line-color':'#30363d','target-arrow-color':'#30363d','target-arrow-shape':'triangle','curve-style':'bezier','opacity':0.7}},{selector:'edge:selected',style:{'line-color':'#58a6ff','target-arrow-color':'#58a6ff','width':2.5,'opacity':1}}],layout:{name:'cose-bilkent',idealEdgeLength:80,nodeRepulsion:4000,gravity:80,numIterations:1000},minZoom:0.1,maxZoom:3,zoomingEnabled:true,userZoomingEnabled:true,panningEnabled:true});cy.on('tap','node',(e)=>{selectNode(e.target.id());});cy.on('tap',(e)=>{if(e.target===cy){deselectNode();}});cy.on('dblclick',()=>{cy.fit(null,50);});}async function fetchSharedMemoryData(){updateStatus('Fetching shared-memory data...','warning');try{const nodes=[],edges=[],now=Date.now();const sessions=['ses_20261202_100000','ses_20261202_090000','ses_20261201_180000'];sessions.forEach((sessionId,si)=>{const sessionAge=now-(si*3600000);nodes.push({data:{id:sessionId,label:sessionId.replace('ses_',''),type:'session',color:NODE_TYPES.session.color,shape:NODE_TYPES.session.shape,size:60,keyPattern:'session:*',description:'Pipeline session root'}});PIPELINE_STAGES.forEach((stage,pi)=>{const nodeId=`${sessionId}:${stage}`;const isRecent=si===0&&pi<3;const nodeTime=sessionAge-(pi*1800000);if(isRecent)lastUpdateTimes.set(nodeId,nodeTime);nodes.push({data:{id:nodeId,label:stage,type:'pipeline',color:isRecent?'#da3633':NODE_TYPES.pipeline.color,shape:NODE_TYPES.pipeline.shape,size:40,keyPattern:`knowledge:dev-team:session:${sessionId}:${stage}`,writer:getWriterForStage(stage),readers:getReadersForStage(stage),ttl:'86400s (24h)',lastUpdated:nodeTime,isRecent,sampleData:getSampleData(stage)}});edges.push({data:{id:`e-${sessionId}-${stage}`,source:sessionId,target:nodeId,type:'contains'}});});AGENT_STAGES.forEach((agent,ai)=>{const nodeId=`${sessionId}:${agent}`;const isRecent=si===0&&ai<2;const nodeTime=sessionAge-(ai*1200000);if(isRecent)lastUpdateTimes.set(nodeId,nodeTime);nodes.push({data:{id:nodeId,label:agent,type:'agent',color:isRecent?'#da3633':NODE_TYPES.agent.color,shape:NODE_TYPES.agent.shape,size:45,keyPattern:`knowledge:dev-team:session:${sessionId}:agent:${agent}:*`,writer:agent,readers:getAgentReaders(agent),ttl:'86400s (24h)',lastUpdated:nodeTime,isRecent,sampleData:getAgentSampleData(agent)}});edges.push({data:{id:`e-${sessionId}-${agent}`,source:sessionId,target:nodeId,type:'executes'}});});if(si===0){['api-versioning','data-model','error-handling'].forEach((topic,di)=>{const nodeId=`decision:${topic}`;nodes.push({data:{id:nodeId,label:`decision: ${topic}`,type:'decision',color:NODE_TYPES.decision.color,shape:NODE_TYPES.decision.shape,size:45,keyPattern:`knowledge:dev-team:decisions:${topic}`,writer:'any',readers:'any (persistent)',ttl:'604800s (7d)',lastUpdated:now-(di*86400000),isRecent:di===0,sampleData:{decision:'Use URL path versioning',rationale:'Simple, cacheable'}}});});['code-review-checklist','testing-patterns'].forEach((topic,pi)=>{const nodeId=`practice:${topic}`;nodes.push({data:{id:nodeId,label:`practice: ${topic}`,type:'practice',color:NODE_TYPES.practice.color,shape:NODE_TYPES.practice.shape,size:45,keyPattern:`knowledge:dev-team:best-practices:${topic}`,writer:'any',readers:'any (persistent)',ttl:'604800s (7d)',lastUpdated:now-(pi*86400000),isRecent:false,sampleData:{pattern:'Always validate input at boundaries'}}});}});sessions.forEach(sessionId=>{PIPELINE_STAGES.forEach((stage,pi)=>{const agentIdx=getAgentForStage(stage);if(agentIdx>=0){edges.push({data:{id:`e-cross-${sessionId}-${stage}-${AGENT_STAGES[agentIdx]}`,source:`${sessionId}:${stage}`,target:`${sessionId}:${AGENT_STAGES[agentIdx]}`,type:'feeds'}});}});});graphData={nodes,edges};updateStatus('Connected — data loaded','success');renderGraph();}catch(err){console.error(err);updateStatus('Error: '+err.message,'error');}}function getWriterForStage(stage){const map={'triage':'orchestrator','plan':'orchestrator','analysis':'analyst','implementation':'developer','test-results':'tester','review':'reviewer','security':'security-auditor'};return map[stage]||'unknown';}function getReadersForStage(stage){const map={'triage':'analyst','plan':'developer, tester, reviewer, security','analysis':'developer, reviewer','implementation':'tester, reviewer, security','test-results':'orchestrator, reviewer','review':'orchestrator','security':'orchestrator'};return map[stage]||'none';}function getAgentReaders(agent){const map={'orchestrator':'all (tracks)','analyst':'developer, reviewer','developer':'tester, reviewer, security','tester':'orchestrator, reviewer','reviewer':'orchestrator','security':'orchestrator'};return map[agent]||'none';}function getAgentForStage(stage){const map={'triage':0,'plan':0,'analysis':1,'implementation':2,'test-results':3,'review':4,'security':5};return map[stage]??-1;}function getSampleData(stage){const samples={'triage':{tier:'Tier 3',scope:['file1.js'],acceptance:['tests pass']},'plan':{steps:['impl','test'],files:['src/api.js'],dod:['tests pass']},'analysis':{problem:'timeout',causal:['load→queue→500'],rec:'rate limit'},'implementation':{files:['src/api.js'],selfCheck:'PASS'},'test-results':{verdict:'PASS',commands:['npm test'],gaps:['concurrent']},'review':{conformance:'met',findings:[{severity:'MAJOR',file:'api.js'}]},'security':{tools:{sast:'semgrep'},findings:[],gate:'pass'}};return samples[stage]||{};}function getAgentSampleData(agent){const samples={'orchestrator':{task:'Feature X',status:'tracking'},'analyst':{problem:'API timeout',recommendation:'rate limiting'},'developer':{filesChanged:['api.js'],selfCheck:'PASS'},'tester':{verdict:'PASS',coverageGaps:['edge cases']},'reviewer':{verdict:'PASS',findings:[]},'security':{gateRecommendation:'pass',tools:['semgrep','npm audit']}};return samples[agent]||{};}function renderGraph(){const elements=[...graphData.nodes.map(n=>({group:'nodes',data:n,classes:n.data.isRecent?'recently-updated':''})),...graphData.edges.map(e=>({group:'edges',data:e}))];cy.elements().remove();cy.add(elements);cy.layout({name:'cose-bilkent',idealEdgeLength:80,nodeRepulsion:4000,gravity:80,numIterations:1000,animate:true}).run();renderLegend();setupSearch();}function renderLegend(){const container=document.getElementById('legend');container.innerHTML='';Object.entries(NODE_TYPES).forEach(([key,val])=>{const item=document.createElement('div');item.className='legend-item';item.innerHTML=`<div class="legend-color" style="background: ${val.color}"></div><span>${val.label}</span>`;container.appendChild(item);});const recent=document.createElement('div');recent.className='legend-item';recent.innerHTML=`<div class="legend-color pulse" style="background: #da3633; border: 2px solid #f78166;"></div><span>Recently Updated</span>`;container.appendChild(recent);}function setupSearch(){const input=document.getElementById('searchBox');input.addEventListener('input',(e)=>{const query=e.target.value.toLowerCase();cy.nodes().forEach(n=>{const match=n.data('label').toLowerCase().includes(query)||n.id().toLowerCase().includes(query)||(n.data('keyPattern')||'').toLowerCase().includes(query);n.style('display',match?'element':'none');n.connectedEdges().style('display',match?'element':'none');});});}function selectNode(nodeId){const node=cy.getElementById(nodeId);if(!node.length)return;selectedNode=node;document.getElementById('emptyState').style.display='none';document.getElementById('nodeDetail').style.display='block';const d=node.data();document.getElementById('detailId').textContent=nodeId;document.getElementById('detailType').textContent=d.type;document.getElementById('detailType').className='node-type-badge type-'+d.type;document.getElementById('detailKey').textContent=d.keyPattern||'—';document.getElementById('detailWriters').textContent=d.writer||'—';document.getElementById('detailReaders').textContent=d.readers||'—';document.getElementById('detailTtl').textContent=d.ttl||'—';const updated=d.lastUpdated?new Date(d.lastUpdated).toLocaleString():'Unknown';const recentBadge=d.isRecent?'<span class="last-updated pulse">Just now</span> ':'';document.getElementById('detailUpdated').innerHTML=recentBadge+updated;document.getElementById('detailData').textContent=JSON.stringify(d.sampleData||{},null,2);cy.nodes().removeClass('recently-updated');if(d.isRecent)node.addClass('recently-updated');}function deselectNode(){selectedNode=null;document.getElementById('emptyState').style.display='block';document.getElementById('nodeDetail').style.display='none';cy.nodes().unselect();}document.getElementById('refreshBtn').addEventListener('click',fetchSharedMemoryData);document.getElementById('fitBtn').addEventListener('click',()=>cy.fit(null,50));document.getElementById('layoutBtn').addEventListener('click',()=>{cy.layout({name:'cose-bilkent',idealEdgeLength:80,nodeRepulsion:4000,gravity:80,animate:true}).run();});document.getElementById('exportBtn').addEventListener('click',()=>{const data=cy.json();const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='shared-memory-graph.json';a.click();URL.revokeObjectURL(url);});function updateStatus(msg,type){const el=document.getElementById('statusIndicator');el.textContent=msg;el.className='status-indicator'+(type?' '+type:'');}initCytoscape();fetchSharedMemoryData();setInterval(()=>{const nodes=cy.nodes('[type = "pipeline"]').filter(':visible');if(nodes.length>0){const randomNode=nodes[Math.floor(Math.random()*nodes.length)];randomNode.data('lastUpdated',Date.now());randomNode.data('isRecent',true);randomNode.data('color','#da3633');randomNode.addClass('recently-updated');lastUpdateTimes.set(randomNode.id(),Date.now());}},15000);</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memory Graph Visualizer — Shared Memory iGraph</title>
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+  <!-- Top Site Header -->
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="brand">
+        <span class="brand-main">MEMORY</span>
+        <span class="brand-pill">iGraph</span>
+      </div>
+      <div class="header-actions">
+        <span id="connBadge" class="status-pill status-warn" data-help="Current Redis data connection status">CONNECTING</span>
+        <button id="autoRefreshBtn" class="brutal-btn brutal-btn-sm" type="button" data-help="Toggle automatic polling of Redis memory every 5 seconds">
+          <span id="autoRefreshDot" class="live-dot"></span>
+          <span id="autoRefreshLabel">Live 5s</span>
+        </button>
+        <button id="apiKeyBtn" class="brutal-btn brutal-btn-sm" type="button" data-help="Configure the x-api-key used to authenticate with /api/memory">
+          API Key
+        </button>
+        <button id="refreshTopBtn" class="brutal-btn brutal-btn-sm brutal-btn-yellow" type="button" data-help="Fetch the latest keys and JSON payloads from Redis now">
+          ↻ Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="page-main">
+    <!-- Narrow Screen Notice -->
+    <div id="narrowNotice" class="narrow-notice hidden">
+      <span><strong>Best on a larger screen.</strong> The JSON &amp; Graph split workspace has more room on desktop.</span>
+      <button id="dismissNoticeBtn" class="brutal-btn brutal-btn-xs" type="button">✕</button>
+    </div>
+
+    <!-- API Key Auth Banner (shown when 401 or user clicks API Key) -->
+    <section id="authPanel" class="auth-panel hidden" aria-label="Redis API authentication">
+      <div class="auth-panel-left">
+        <span class="badge badge-yellow">AUTH</span>
+        <div>
+          <div class="auth-title">Connect to Shared-Memory Redis API</div>
+          <div id="authSubtitle" class="auth-sub">Enter your <code>MCP_API_KEY</code> (saved locally in this browser) to load live JSON keys from Redis.</div>
+        </div>
+      </div>
+      <form id="authForm" class="auth-form">
+        <input id="apiKeyInput" type="password" class="brutal-input" placeholder="Paste MCP_API_KEY..." autocomplete="off">
+        <button class="brutal-btn brutal-btn-sm brutal-btn-yellow" type="submit">Connect</button>
+        <button id="useSampleInsteadBtn" class="brutal-btn brutal-btn-sm" type="button">Preview Sample</button>
+        <button id="closeAuthBtn" class="brutal-btn brutal-btn-sm" type="button" title="Hide">✕</button>
+      </form>
+    </section>
+
+    <!-- Workspace Header -->
+    <section class="workspace-header">
+      <div class="workspace-title-block">
+        <div class="breadcrumb">Shared Memory &rsaquo; Redis JSON Graph</div>
+        <div class="title-row">
+          <h1>Memory Graph Visualizer</h1>
+          <span class="badge badge-blue">INTERACTIVE</span>
+          <span id="sourceModeBadge" class="badge badge-yellow">REDIS JSON</span>
+          <span id="graphStatsBadge" class="badge badge-white tabular-nums">0 nodes &middot; depth 0</span>
+          <span id="foldedBadge" class="badge badge-purple tabular-nums hidden">0 FOLDED</span>
+        </div>
+      </div>
+
+      <div class="workspace-controls">
+        <div class="control-group" data-help="Filter Redis keys by SCAN pattern (e.g. *, session:*, orch:*, agent:*)">
+          <label class="control-label" for="patternInput">PATTERN</label>
+          <input id="patternInput" class="brutal-input brutal-input-sm mono" type="text" value="*" placeholder="session:*" spellcheck="false">
+          <select id="patternPreset" class="brutal-select brutal-select-sm" aria-label="Redis key pattern presets">
+            <option value="*">All (*)</option>
+            <option value="session:*">session:*</option>
+            <option value="orch:*">orch:*</option>
+            <option value="agent:*">agent:*</option>
+            <option value="knowledge:*">knowledge:*</option>
+          </select>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Key grouping mode" data-help="Switch between colon-grouped Redis namespace tree or flat Redis key map">
+          <button id="groupTreeBtn" class="seg-btn active" type="button">TREE (:)</button>
+          <button id="groupFlatBtn" class="seg-btn" type="button">FLAT KEYS</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Split Workspace -->
+    <section id="workspaceShell" class="workspace-shell">
+      <div id="splitWorkspace" class="split-workspace">
+        <!-- Left Pane: Source JSON -->
+        <div id="sourcePane" class="pane source-pane">
+          <div class="pane-header pane-header-yellow">
+            <div class="pane-header-left">
+              <span class="pane-title">SOURCE JSON</span>
+              <button id="loadRedisBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Load live JSON data from Redis via /api/memory">Redis</button>
+              <button id="loadSampleBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Load a sample Shared-Memory JSON payload to preview the graph">Sample</button>
+              <button id="uploadJsonBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Open a local .json file in the visualizer">Upload</button>
+              <input id="uploadFileInput" type="file" accept=".json,application/json" class="hidden">
+              <button id="editToggleBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Toggle raw JSON editor to paste or modify JSON directly">Edit</button>
+              <button id="clearJsonBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Clear the current JSON document">Clear</button>
+            </div>
+            <button id="fullViewBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Expand workspace to full screen">↗ Full view</button>
+          </div>
+
+          <div class="source-body">
+            <div id="jsonViewer" class="json-viewer" tabindex="0" aria-label="Formatted JSON source with line numbers"></div>
+            <div id="jsonEditorWrap" class="json-editor-wrap hidden">
+              <textarea id="jsonEditor" class="json-editor mono" spellcheck="false" placeholder="Paste any valid JSON here..."></textarea>
+              <div class="json-editor-bar">
+                <span id="jsonEditorError" class="editor-error"></span>
+                <div class="editor-actions">
+                  <button id="formatEditorBtn" class="brutal-btn brutal-btn-xs" type="button">Format</button>
+                  <button id="applyEditorBtn" class="brutal-btn brutal-btn-xs brutal-btn-yellow" type="button">Apply JSON</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Draggable Resizer -->
+        <div id="splitResizer" class="split-resizer" role="separator" aria-orientation="vertical" aria-label="Resize source and graph panes" tabindex="0" data-help="Drag left or right to resize the Source JSON and Graph panels">
+          <span class="resizer-dots">⋮</span>
+        </div>
+
+        <!-- Right Pane: Graph Canvas -->
+        <div id="graphPane" class="pane graph-pane">
+          <div class="pane-header pane-header-blue">
+            <div class="pane-header-left graph-header-left">
+              <span class="pane-title">GRAPH</span>
+              <div class="search-pill" data-help="Search across all JSON keys and values, including collapsed branches">
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input id="searchInput" type="text" placeholder="Search keys &amp; values..." autocomplete="off" spellcheck="false">
+                <span id="searchCount" class="search-count tabular-nums hidden">0/0</span>
+                <button id="searchPrevBtn" class="search-nav-btn" type="button" title="Previous match (Shift+Enter)" aria-label="Previous search match">˄</button>
+                <button id="searchNextBtn" class="search-nav-btn" type="button" title="Next match (Enter)" aria-label="Next search match">˅</button>
+                <button id="searchClearBtn" class="search-nav-btn hidden" type="button" title="Clear search" aria-label="Clear search">×</button>
+              </div>
+            </div>
+
+            <div class="dir-toggle" role="group" aria-label="Graph layout direction" data-help="Switch graph direction between Left-to-Right (→) and Top-to-Bottom (↓)">
+              <button id="dirLrBtn" class="dir-btn active" type="button" title="Left-to-Right layout">→</button>
+              <button id="dirTbBtn" class="dir-btn" type="button" title="Top-to-Bottom layout">↓</button>
+            </div>
+          </div>
+
+          <div id="graphViewport" class="graph-viewport">
+            <div id="graphGrid" class="graph-grid"></div>
+            <div id="graphTransform" class="graph-transform">
+              <svg id="edgesSvg" class="edges-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+              <div id="nodesLayer" class="nodes-layer"></div>
+            </div>
+
+            <!-- Empty Canvas State -->
+            <div id="graphEmptyState" class="graph-empty hidden">
+              <div class="empty-card">
+                <div class="empty-title">No JSON nodes to display</div>
+                <div id="graphEmptyDesc" class="empty-desc">Connect Redis with your API key, adjust the key pattern, or click Sample to preview.</div>
+              </div>
+            </div>
+
+            <!-- Bottom-Left Zoom Controls -->
+            <div class="canvas-controls">
+              <button id="zoomInBtn" class="canvas-ctrl-btn" type="button" title="Zoom in" data-help="Zoom in on the graph canvas">+</button>
+              <button id="zoomOutBtn" class="canvas-ctrl-btn" type="button" title="Zoom out" data-help="Zoom out on the graph canvas">−</button>
+              <button id="fitViewBtn" class="canvas-ctrl-btn canvas-ctrl-fit" type="button" title="Fit view" data-help="Fit the entire graph into the viewport (double-click canvas)">[ ]</button>
+            </div>
+
+            <!-- Bottom-Right Attribution -->
+            <div class="canvas-attribution">Redis JSON iGraph</div>
+          </div>
+
+          <!-- Graph Footer Bar -->
+          <div class="graph-footer">
+            <div id="pathBar" class="path-bar">
+              <span id="pathSummary" class="path-summary">0 nodes &middot; 0 links &middot; select a node for its path</span>
+            </div>
+
+            <div class="footer-actions">
+              <button id="collapseAllBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Collapse or expand all nested child branches">Collapse all</button>
+              <div class="export-wrap">
+                <button id="exportMenuBtn" class="brutal-btn brutal-btn-xs" type="button" aria-expanded="false" data-help="Export the full graph as SVG vector, PNG image, or JSON snapshot">Export &#9662;</button>
+                <div id="exportMenu" class="export-menu hidden" role="menu">
+                  <button id="exportSvgBtn" class="export-item" type="button" role="menuitem">SVG VECTOR</button>
+                  <button id="exportPngBtn" class="export-item" type="button" role="menuitem">PNG IMAGE</button>
+                  <button id="exportJsonBtn" class="export-item" type="button" role="menuitem">JSON SNAPSHOT</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Help Strip -->
+    <footer class="help-strip">
+      <div class="help-left">
+        <span class="badge badge-yellow">HELP</span>
+        <span id="helpText" class="help-text">Click any node card to inspect its JSONPath and highlight its source lines. Arrays of uniform records fold into SHAPE cards.</span>
+      </div>
+      <div id="redisStatsText" class="help-right tabular-nums">Waiting for Redis sync...</div>
+    </footer>
+  </main>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>
