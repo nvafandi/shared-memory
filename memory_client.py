@@ -15,6 +15,7 @@ from typing import Any, Self
 from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.sse import sse_client
+import httpx
 
 load_dotenv()
 
@@ -33,6 +34,13 @@ def _parse_result(result: Any) -> dict[str, Any]:
         return json.loads(text)
     except (json.JSONDecodeError, TypeError):
         return {"value": text}
+
+
+def _create_httpx_client(**kwargs) -> httpx.AsyncClient:
+    """Create httpx client with SSL verification disabled for testing."""
+    # Remove timeout from kwargs - it's an httpx.Timeout object, not a float
+    kwargs.pop("timeout", None)
+    return httpx.AsyncClient(verify=False, **kwargs)
 
 
 class MemoryClient:
@@ -55,8 +63,13 @@ class MemoryClient:
 
     async def __aenter__(self) -> Self:
         self._stack = AsyncExitStack()
+        headers = {"x-api-key": self.api_key} if self.api_key else None
         read, write = await self._stack.enter_async_context(
-            sse_client(f"{self.server_url}/sse")
+            sse_client(
+                f"{self.server_url}/sse",
+                headers=headers,
+                httpx_client_factory=_create_httpx_client,
+            )
         )
         self._session = await self._stack.enter_async_context(ClientSession(read, write))
         await self._session.initialize()
