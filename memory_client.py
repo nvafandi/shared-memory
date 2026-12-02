@@ -18,7 +18,7 @@ from mcp.client.sse import sse_client
 
 load_dotenv()
 
-DEFAULT_URL = "https://memory.example.com"
+DEFAULT_URL = "https://redis.nurvan.web.id:8443"
 
 
 def _parse_result(result: Any) -> dict[str, Any]:

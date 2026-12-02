@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "mcp-remote",
-        "https://memory.example.com/sse",
+        "https://redis.nurvan.web.id:8443/sse",
         "--header",
         "x-api-key: ${MCP_API_KEY}"
       ],
