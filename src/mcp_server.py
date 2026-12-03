@@ -470,7 +470,7 @@ class XApiKeyMiddleware:
                     normalized = f"{sid[:8]}-{sid[8:12]}-{sid[12:16]}-{sid[16:20]}-{sid[20:]}"
                     parsed["session_id"] = [normalized]
                     return urllib.parse.urlencode(parsed, doseq=True).encode("latin-1")
-        except Exception:
+        except (ValueError, KeyError, IndexError):
             pass
         return query_string
 
