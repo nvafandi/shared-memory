@@ -442,8 +442,6 @@ async def api_memory_endpoint(request):
 # ===== ENTRYPOINT =====
 
 
-import urllib.parse
-
 class XApiKeyMiddleware:
     """1) Inject api_key from x-api-key header when omitted.
     2) Auto-normalize arguments so BOTH flat and {"params": ...} formats work:
