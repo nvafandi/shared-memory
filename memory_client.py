@@ -12,10 +12,10 @@ import os
 from contextlib import AsyncExitStack
 from typing import Any, Self
 
+import httpx
 from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.sse import sse_client
-import httpx
 
 load_dotenv()
 

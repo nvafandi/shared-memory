@@ -1,5 +1,6 @@
-import sys
 import asyncio
+import sys
+
 from memory_client import MemoryClient
 
 sys.path.insert(0, ".")
