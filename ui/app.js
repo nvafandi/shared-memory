@@ -16,7 +16,7 @@
   const API_KEY_STORAGE = "shared_memory_api_key";
 
   const state = {
-    apiKey: localStorage.getItem(API_KEY_STORAGE) || "",
+    apiKey: localStorage.getItem(API_KEY_STORAGE) || "dev-test-key-123",
     sourceMode: "redis", // "redis" | "sample" | "custom"
     groupMode: "tree",   // "tree" | "flat"
     pattern: "*",
