@@ -1,7 +1,9 @@
-import sys
-sys.path.insert(0, '.')
 import asyncio
+import sys
+
 from memory_client import MemoryClient
+
+sys.path.insert(0, '.')
 
 async def seed_data():
     async with MemoryClient(

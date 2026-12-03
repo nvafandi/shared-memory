@@ -1,7 +1,8 @@
-import asyncio
 import sys
-sys.path.insert(0, ".")
+import asyncio
 from memory_client import MemoryClient
+
+sys.path.insert(0, ".")
 
 async def test():
     async with MemoryClient(
