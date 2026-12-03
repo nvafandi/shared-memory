@@ -50,7 +50,7 @@ jobs:
           port: ${{ secrets.VPS_PORT || 22 }}
           script: |
             set -euo pipefail
-            cd "${{ secrets.VPS_PROJECT_DIR }}"
+            cd "/home/nurvan/shared-memory"
             echo "=== Pull latest code ==="
             git pull origin main
             
