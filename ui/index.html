@@ -50,7 +50,6 @@
       <form id="authForm" class="auth-form">
         <input id="apiKeyInput" type="password" class="brutal-input" placeholder="Paste MCP_API_KEY..." autocomplete="off">
         <button class="brutal-btn brutal-btn-sm brutal-btn-yellow" type="submit">Connect</button>
-        <button id="useSampleInsteadBtn" class="brutal-btn brutal-btn-sm" type="button">Preview Sample</button>
         <button id="closeAuthBtn" class="brutal-btn brutal-btn-sm" type="button" title="Hide">✕</button>
       </form>
     </section>
@@ -97,11 +96,6 @@
             <div class="pane-header-left">
               <span class="pane-title">SOURCE JSON</span>
               <button id="loadRedisBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Load live JSON data from Redis via /api/memory">Redis</button>
-              <button id="loadSampleBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Load a sample Shared-Memory JSON payload to preview the graph">Sample</button>
-              <button id="uploadJsonBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Open a local .json file in the visualizer">Upload</button>
-              <input id="uploadFileInput" type="file" accept=".json,application/json" class="hidden">
-              <button id="editToggleBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Toggle raw JSON editor to paste or modify JSON directly">Edit</button>
-              <button id="clearJsonBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Clear the current JSON document">Clear</button>
             </div>
             <button id="fullViewBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Expand workspace to full screen">↗ Full view</button>
           </div>
@@ -158,7 +152,7 @@
             <div id="graphEmptyState" class="graph-empty hidden">
               <div class="empty-card">
                 <div class="empty-title">No JSON nodes to display</div>
-                <div id="graphEmptyDesc" class="empty-desc">Connect Redis with your API key, adjust the key pattern, or click Sample to preview.</div>
+                <div id="graphEmptyDesc" class="empty-desc">Connect Redis with your API key, adjust the key pattern, then click Refresh.</div>
               </div>
             </div>
 
@@ -180,15 +174,6 @@
             </div>
 
             <div class="footer-actions">
-              <button id="collapseAllBtn" class="brutal-btn brutal-btn-xs" type="button" data-help="Collapse or expand all nested child branches">Collapse all</button>
-              <div class="export-wrap">
-                <button id="exportMenuBtn" class="brutal-btn brutal-btn-xs" type="button" aria-expanded="false" data-help="Export the full graph as SVG vector, PNG image, or JSON snapshot">Export &#9662;</button>
-                <div id="exportMenu" class="export-menu hidden" role="menu">
-                  <button id="exportSvgBtn" class="export-item" type="button" role="menuitem">SVG VECTOR</button>
-                  <button id="exportPngBtn" class="export-item" type="button" role="menuitem">PNG IMAGE</button>
-                  <button id="exportJsonBtn" class="export-item" type="button" role="menuitem">JSON SNAPSHOT</button>
-                </div>
-              </div>
             </div>
           </div>
         </div>

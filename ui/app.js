@@ -13,52 +13,7 @@
   const SCHEMA_THRESHOLD = 4;
   const API_KEY_STORAGE = "shared_memory_api_key";
 
-  const SAMPLE_DATA = {
-    session: {
-      "ses_20261202_demo": {
-        sessionId: "ses_20261202_demo",
-        agentId: "orchestrator",
-        taskSummary: "Pipeline success for: Fix auth rate limiting",
-        outcome: "success",
-        decisions: [
-          { summary: "Critical path identified", rationale: "Auth flow lacked rate limiter" },
-          { summary: "Added rate limiter middleware", rationale: "Prevents brute-force attempts" },
-          { summary: "Added integration test", rationale: "Verify 429 threshold behavior" },
-          { summary: "Approved with minor notes", rationale: "Consistent with team patterns" }
-        ],
-        errors: [],
-        userCorrections: [],
-        beliefUpdates: [
-          "Auth service needs a circuit breaker",
-          "Middleware pattern works cleanly for auth"
-        ],
-        active: true,
-        retries: 0,
-        latencyMs: 142.5,
-        owner: null
-      }
-    },
-    orch: {
-      "ses_20261202_demo": {
-        log: [
-          { kind: "start", agent: "orchestrator", summary: "Task started: Fix auth rate limiting", outcome: "success" },
-          { kind: "delegate", agent: "analyst", summary: "Delegated to analyst", outcome: "success" },
-          { kind: "complete", agent: "analyst", summary: "analyst completed analysis", outcome: "success" },
-          { kind: "delegate", agent: "developer", summary: "Delegated to developer", outcome: "success" },
-          { kind: "complete", agent: "developer", summary: "developer pushed fix", outcome: "success" },
-          { kind: "finish", agent: "orchestrator", summary: "Pipeline completed", outcome: "success" }
-        ]
-      }
-    },
-    agent: {
-      analyst: {
-        "ses_20261202_demo": {
-          findings: "3 issues found, 1 critical",
-          metadata: {}
-        }
-      }
-    }
-  };
+  const API_KEY_STORAGE = "shared_memory_api_key";
 
   const state = {
     apiKey: localStorage.getItem(API_KEY_STORAGE) || "",
@@ -102,7 +57,6 @@
     authSubtitle: document.getElementById("authSubtitle"),
     authForm: document.getElementById("authForm"),
     apiKeyInput: document.getElementById("apiKeyInput"),
-    useSampleInsteadBtn: document.getElementById("useSampleInsteadBtn"),
     closeAuthBtn: document.getElementById("closeAuthBtn"),
     sourceModeBadge: document.getElementById("sourceModeBadge"),
     graphStatsBadge: document.getElementById("graphStatsBadge"),
@@ -115,11 +69,6 @@
     splitWorkspace: document.getElementById("splitWorkspace"),
     splitResizer: document.getElementById("splitResizer"),
     loadRedisBtn: document.getElementById("loadRedisBtn"),
-    loadSampleBtn: document.getElementById("loadSampleBtn"),
-    uploadJsonBtn: document.getElementById("uploadJsonBtn"),
-    uploadFileInput: document.getElementById("uploadFileInput"),
-    editToggleBtn: document.getElementById("editToggleBtn"),
-    clearJsonBtn: document.getElementById("clearJsonBtn"),
     fullViewBtn: document.getElementById("fullViewBtn"),
     jsonViewer: document.getElementById("jsonViewer"),
     jsonEditorWrap: document.getElementById("jsonEditorWrap"),
@@ -145,12 +94,6 @@
     zoomOutBtn: document.getElementById("zoomOutBtn"),
     fitViewBtn: document.getElementById("fitViewBtn"),
     pathBar: document.getElementById("pathBar"),
-    collapseAllBtn: document.getElementById("collapseAllBtn"),
-    exportMenuBtn: document.getElementById("exportMenuBtn"),
-    exportMenu: document.getElementById("exportMenu"),
-    exportSvgBtn: document.getElementById("exportSvgBtn"),
-    exportPngBtn: document.getElementById("exportPngBtn"),
-    exportJsonBtn: document.getElementById("exportJsonBtn"),
     helpText: document.getElementById("helpText"),
     redisStatsText: document.getElementById("redisStatsText")
   };
@@ -1065,7 +1008,6 @@
       el.foldedBadge.classList.add("hidden");
     }
 
-    el.collapseAllBtn.textContent = foldedCount > 0 ? "Expand all" : "Collapse all";
   }
 
   function renderGraphOnly() {
@@ -1220,7 +1162,7 @@
         el.authPanel.classList.remove("hidden");
         el.redisStatsText.textContent = "Authentication required (x-api-key)";
         if (isManual || Object.keys(state.json).length === 0) {
-          el.authSubtitle.innerHTML = "Enter your <code>MCP_API_KEY</code> to read live JSON keys from Redis, or click <strong>Preview Sample</strong>.";
+          el.authSubtitle.innerHTML = "Enter your <code>MCP_API_KEY</code> to read live JSON keys from Redis.";
         }
         return false;
       }
@@ -1273,152 +1215,6 @@
     }, 5000);
   }
 
-  // ===== Export (SVG, PNG, JSON) =====
-  function buildExportSvgString() {
-    const { nodes, edges, nodeById } = state.layout;
-    if (!nodes || nodes.length === 0) return null;
-
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const n of nodes) {
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + n.width);
-      maxY = Math.max(maxY, n.y + n.height);
-    }
-
-    const pad = 28;
-    const width = Math.ceil(maxX - minX + pad * 2);
-    const height = Math.ceil(maxY - minY + pad * 2);
-    const ox = -minX + pad;
-    const oy = -minY + pad;
-
-    const svgParts = [
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-      `<rect width="${width}" height="${height}" fill="#FAF9F6"/>`,
-      `<g transform="translate(${ox}, ${oy})">`
-    ];
-
-    // Edges
-    for (const edge of edges) {
-      const geom = computeEdgeGeometry(edge, nodeById, state.direction);
-      if (!geom) continue;
-      const dash = state.selectedNodeId === edge.target ? ` stroke-dasharray="6 4"` : "";
-      const pillFill = state.selectedNodeId === edge.target ? "#FEF08A" : edge.isArrayEdge ? "#E9D5FF" : "#FFFFFF";
-      const labelStr = truncateText(edge.label, 18);
-      const pillW = Math.max(24, labelStr.length * 7.2 + 14);
-      svgParts.push(`<path d="${geom.d}" fill="none" stroke="#1E1B2E" stroke-width="2.5" stroke-linecap="round"${dash}/>`);
-      svgParts.push(
-        `<rect x="${geom.labelX - pillW / 2}" y="${geom.labelY - 10}" width="${pillW}" height="20" rx="4" fill="${pillFill}" stroke="#1E1B2E" stroke-width="1.4"/>`
-      );
-      svgParts.push(
-        `<text x="${geom.labelX}" y="${geom.labelY + 4}" text-anchor="middle" font-family="monospace" font-size="11" font-weight="800" fill="#111827">${escapeXml(labelStr)}</text>`
-      );
-    }
-
-    // Nodes
-    for (const n of nodes) {
-      const headerFill = state.selectedNodeId === n.id
-        ? "#FEF08A"
-        : n.kind === "root"
-          ? "#BAE6FD"
-          : n.kind === "array" || n.kind === "schema"
-            ? "#E9D5FF"
-            : "#FFFFFF";
-
-      // Offset brutal shadow
-      svgParts.push(`<rect x="${n.x + 3}" y="${n.y + 3}" width="${n.width}" height="${n.height}" rx="12" fill="#000000"/>`);
-      // Card body
-      svgParts.push(`<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="12" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>`);
-      // Header
-      svgParts.push(`<path d="M ${n.x + 1} ${n.y + HEADER_H} L ${n.x + 1} ${n.y + 11} Q ${n.x + 1} ${n.y + 1} ${n.x + 11} ${n.y + 1} L ${n.x + n.width - 11} ${n.y + 1} Q ${n.x + n.width - 1} ${n.y + 1} ${n.x + n.width - 1} ${n.y + 11} L ${n.x + n.width - 1} ${n.y + HEADER_H} Z" fill="${headerFill}"/>`);
-      svgParts.push(`<line x1="${n.x}" y1="${n.y + HEADER_H}" x2="${n.x + n.width}" y2="${n.y + HEADER_H}" stroke="#000000" stroke-width="2"/>`);
-      svgParts.push(`<text x="${n.x + 10}" y="${n.y + 19}" font-family="monospace" font-size="11.5" font-weight="800" fill="#111827">${escapeXml(truncateText(n.title, 22))}</text>`);
-      svgParts.push(`<text x="${n.x + n.width - 10}" y="${n.y + 19}" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="800" fill="#111827">${escapeXml(n.countBadge)}</text>`);
-
-      n.rows.forEach((row, idx) => {
-        const ry = n.y + HEADER_H + idx * ROW_H;
-        if (idx > 0) {
-          svgParts.push(`<line x1="${n.x + 2}" y1="${ry}" x2="${n.x + n.width - 2}" y2="${ry}" stroke="#E5E7EB" stroke-width="1"/>`);
-        }
-        if (row.kind === "empty") {
-          svgParts.push(`<text x="${n.x + 10}" y="${ry + 16}" font-family="monospace" font-size="11" font-weight="700" fill="#52525B">${escapeXml(row.displayValue)}</text>`);
-          return;
-        }
-        svgParts.push(`<text x="${n.x + 10}" y="${ry + 15.5}" font-family="monospace" font-size="11" font-weight="700" fill="#111827">${escapeXml(truncateText(row.keyDisplay, 16))}</text>`);
-        let pillText = "";
-        let pillFill = "#BBF7D0";
-        if (row.kind === "schema_field") {
-          pillText = `${row.schemaType} ${row.coverage}`;
-          pillFill = row.schemaType === "number" ? "#BAE6FD" : row.schemaType === "boolean" ? "#E9D5FF" : row.schemaType === "null" ? "#FED7AA" : "#BBF7D0";
-        } else if (row.childCountBadge) {
-          pillText = row.childCountBadge;
-          pillFill = row.valueType.includes("array") ? "#E9D5FF" : "#FFFFFF";
-        } else if (row.valueType === "string") {
-          pillText = truncateText(JSON.stringify(row.value), 18);
-          pillFill = "#BBF7D0";
-        } else if (row.valueType === "number") {
-          pillText = String(row.value);
-          pillFill = "#BAE6FD";
-        } else if (row.valueType === "boolean") {
-          pillText = row.value ? "true" : "false";
-          pillFill = "#E9D5FF";
-        } else {
-          pillText = "null";
-          pillFill = "#FED7AA";
-        }
-        const pw = Math.min(130, Math.max(26, pillText.length * 6.5 + 10));
-        svgParts.push(`<rect x="${n.x + n.width - pw - 8}" y="${ry + 3}" width="${pw}" height="17" rx="4" fill="${pillFill}" stroke="#111827" stroke-width="0.8"/>`);
-        svgParts.push(`<text x="${n.x + n.width - 13}" y="${ry + 15}" text-anchor="end" font-family="monospace" font-size="10.5" font-weight="700" fill="#111827">${escapeXml(pillText)}</text>`);
-      });
-    }
-
-    svgParts.push("</g></svg>");
-    return svgParts.join("");
-  }
-
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  }
-
-  function exportSvg() {
-    const svgStr = buildExportSvgString();
-    if (!svgStr) return;
-    downloadBlob(new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" }), "shared-memory-graph.svg");
-  }
-
-  function exportPng() {
-    const svgStr = buildExportSvgString();
-    if (!svgStr) return;
-    const img = new Image();
-    img.onload = () => {
-      const scale = 2;
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width * scale;
-      canvas.height = img.height * scale;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#FAF9F6";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, 0, 0);
-      canvas.toBlob((blob) => {
-        if (blob) downloadBlob(blob, "shared-memory-graph.png");
-      }, "image/png");
-    };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
-  }
-
-  function exportJson() {
-    const text = JSON.stringify(state.json, null, 2);
-    downloadBlob(new Blob([text], { type: "application/json" }), "shared-memory-snapshot.json");
-  }
-
   // ===== Event Wiring =====
   function wireEvents() {
     // Contextual Help Strip
@@ -1454,15 +1250,6 @@
       else localStorage.removeItem(API_KEY_STORAGE);
       state.sourceMode = "redis";
       await fetchRedisMemory({ isManual: true });
-    });
-
-    el.useSampleInsteadBtn.addEventListener("click", () => {
-      el.authPanel.classList.add("hidden");
-      setStatus("SAMPLE MODE", "status-sample");
-      state.collapsedPaths.clear();
-      state.expandedSchemas.clear();
-      state.selectedNodeId = "$";
-      setJsonDocument(SAMPLE_DATA, "sample", new Map(), { fit: true });
     });
 
     // Top controls
@@ -1517,63 +1304,19 @@
       fetchRedisMemory({ isManual: true });
     });
 
-    el.loadSampleBtn.addEventListener("click", () => {
-      exitEditMode();
-      setStatus("SAMPLE MODE", "status-sample");
-      state.collapsedPaths.clear();
-      state.expandedSchemas.clear();
-      state.selectedNodeId = "$";
-      setJsonDocument(SAMPLE_DATA, "sample", new Map(), { fit: true });
-    });
-
-    el.uploadJsonBtn.addEventListener("click", () => el.uploadFileInput.click());
-    el.uploadFileInput.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        exitEditMode();
-        state.collapsedPaths.clear();
-        state.expandedSchemas.clear();
-        state.selectedNodeId = "$";
-        setStatus("LOCAL FILE", "status-sample");
-        setJsonDocument(parsed, "custom", new Map(), { fit: true });
-      } catch (err) {
-        alert(`Invalid JSON file: ${err.message}`);
-      } finally {
-        el.uploadFileInput.value = "";
-      }
-    });
-
-    el.clearJsonBtn.addEventListener("click", () => {
-      exitEditMode();
-      state.collapsedPaths.clear();
-      state.expandedSchemas.clear();
-      state.selectedNodeId = null;
-      setJsonDocument({}, "custom", new Map(), { fit: true });
-    });
-
     function enterEditMode() {
       state.isEditing = true;
       el.jsonEditor.value = JSON.stringify(state.json, null, 2);
       el.jsonEditorError.textContent = "";
       el.jsonViewer.classList.add("hidden");
       el.jsonEditorWrap.classList.remove("hidden");
-      el.editToggleBtn.classList.add("is-active");
     }
 
     function exitEditMode() {
       state.isEditing = false;
       el.jsonViewer.classList.remove("hidden");
       el.jsonEditorWrap.classList.add("hidden");
-      el.editToggleBtn.classList.remove("is-active");
     }
-
-    el.editToggleBtn.addEventListener("click", () => {
-      if (state.isEditing) exitEditMode();
-      else enterEditMode();
-    });
 
     el.formatEditorBtn.addEventListener("click", () => {
       try {
@@ -1835,65 +1578,10 @@
       }
     });
 
-    // Collapse All / Expand All
-    el.collapseAllBtn.addEventListener("click", () => {
-      if (state.collapsedPaths.size > 0) {
-        state.collapsedPaths.clear();
-      } else {
-        for (const n of state.layout.nodes) {
-          if (n.id !== "$" && n.canCollapse) {
-            state.collapsedPaths.add(n.id);
-          }
-        }
-        // If only root has direct collapsible children, collapse root's children; fallback to root
-        if (state.collapsedPaths.size === 0 && state.layout.nodeById.get("$")?.canCollapse) {
-          state.collapsedPaths.add("$");
-        }
-      }
-      renderGraphOnly();
-      fitView();
-    });
-
-    // Export Dropdown
-    el.exportMenuBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const isOpen = !el.exportMenu.classList.contains("hidden");
-      el.exportMenu.classList.toggle("hidden", isOpen);
-      el.exportMenuBtn.setAttribute("aria-expanded", String(!isOpen));
-    });
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest(".export-wrap")) {
-        el.exportMenu.classList.add("hidden");
-        el.exportMenuBtn.setAttribute("aria-expanded", "false");
-      }
-    });
-    el.exportSvgBtn.addEventListener("click", () => {
-      el.exportMenu.classList.add("hidden");
-      exportSvg();
-    });
-    el.exportPngBtn.addEventListener("click", () => {
-      el.exportMenu.classList.add("hidden");
-      exportPng();
-    });
-    el.exportJsonBtn.addEventListener("click", () => {
-      el.exportMenu.classList.add("hidden");
-      exportJson();
-    });
-  }
-
-  // ===== Boot =====
+    // ===== Boot =====
   async function init() {
     wireEvents();
     const ok = await fetchRedisMemory({ isManual: true });
-    if (!ok) {
-      const prevBadge = el.connBadge.textContent;
-      const prevCls = el.connBadge.className;
-      // Show rich sample graph immediately in background so the UI is usable even before API key is entered
-      state.selectedNodeId = "$";
-      setJsonDocument(SAMPLE_DATA, "sample", new Map(), { fit: true });
-      el.connBadge.textContent = prevBadge;
-      el.connBadge.className = prevCls;
-    }
     startAutoRefresh();
   }
 
