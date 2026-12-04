@@ -439,6 +439,40 @@ async def api_memory_endpoint(request):
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
 
+async def api_memory_graph_endpoint(request):
+    from starlette.responses import JSONResponse
+    api_key = _extract_request_api_key(request)
+    if not verify_api_key(api_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+
+    pattern = request.query_params.get("pattern", "*").strip() or "*"
+    try:
+        limit = int(request.query_params.get("limit", "500"))
+    except ValueError:
+        limit = 500
+
+    try:
+        snapshot = await fetch_redis_snapshot(pattern=pattern, limit=limit)
+        return JSONResponse(snapshot)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+
+async def api_memory_graph_public_endpoint(request):
+    """Unauthenticated endpoint for memory graph data - no API key required"""
+    pattern = request.query_params.get("pattern", "*").strip() or "*"
+    try:
+        limit = int(request.query_params.get("limit", "500"))
+    except ValueError:
+        limit = 500
+
+    try:
+        snapshot = await fetch_redis_snapshot(pattern=pattern, limit=limit)
+        return JSONResponse(snapshot)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+
 # ===== ENTRYPOINT =====
 
 
@@ -596,4 +630,6 @@ if __name__ == "__main__":
         app.add_route("/metrics", metrics_endpoint, methods=["GET"])
         app.add_route("/api/config", api_config_endpoint, methods=["GET"])
         app.add_route("/api/memory", api_memory_endpoint, methods=["GET"])
+        app.add_route("/api/memory-graph", api_memory_graph_endpoint, methods=["GET"])
+        app.add_route("/api/memory-graph-public", api_memory_graph_public_endpoint, methods=["GET"])
         uvicorn.run(app, host=host, port=port)
