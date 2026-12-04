@@ -1,15 +1,17 @@
 #!/bin/bash
-# Deploy shared-memory + memory-graph to VPS with HTTPS
-# Domain: redis.nurvan.web.id
+# Deploy shared-memory + memory-graph + redis-commander to VPS with HTTPS
+# Domains: redis.nurvan.web.id (Redis Commander), graph.nurvan.web.id (Memory Graph UI)
 
 set -euo pipefail
 
-DOMAIN="redis.nurvan.web.id"
+DOMAIN_REDIS="redis.nurvan.web.id"
+DOMAIN_GRAPH="graph.nurvan.web.id"
 PROJECT_DIR="/opt/shared-memory"
 COMPOSE_FILE="docker-compose.prod.yml"
 
 echo "=== Deploying shared-memory to VPS ==="
-echo "Domain: $DOMAIN"
+echo "Redis Commander: $DOMAIN_REDIS"
+echo "Memory Graph UI: $DOMAIN_GRAPH"
 echo "Project dir: $PROJECT_DIR"
 
 # 1. Create project directory and copy files
@@ -37,57 +39,55 @@ EOF
     echo ".env created with random API keys"
 fi
 
-# 3. Stop any existing Redis Commander containers
-echo "--- Taking down Redis Commander (if running) ---"
-docker ps --filter "ancestor=rediscommander/redis-commander" -q | xargs -r docker stop
-docker ps --filter "ancestor=rediscommander/redis-commander" -q | xargs -r docker rm
-docker network disconnect mcp-net $(docker ps --filter "name=redis-commander" -q) 2>/dev/null || true
+# 3. Ensure certbot directories exist
+mkdir -p certbot/conf certbot/www
 
 # 4. Stop existing services gracefully
 echo "--- Stopping existing services ---"
 docker compose -f "$COMPOSE_FILE" down --remove-orphans 2>/dev/null || true
 
-# 5. Ensure certbot directories exist
-mkdir -p certbot/conf certbot/www
-
-# 6. Start nginx first to serve ACME challenge
+# 5. Start nginx first to serve ACME challenge for both domains
 echo "--- Starting nginx for ACME challenge ---"
 docker compose -f "$COMPOSE_FILE" up -d nginx
 
-# 7. Get SSL certificate (first time only)
-if [ ! -d "certbot/conf/live/$DOMAIN" ]; then
-    echo "--- Obtaining SSL certificate for $DOMAIN ---"
-    docker compose -f "$COMPOSE_FILE" run --rm certbot certonly \
-        --webroot -w /var/www/certbot \
-        --email admin@nurvan.web.id \
-        --agree-tos --no-eff-email \
-        -d "$DOMAIN" \
-        --force-renewal
-else
-    echo "--- SSL certificate already exists ---"
-fi
+# 6. Get SSL certificates for both domains
+for DOMAIN in "$DOMAIN_REDIS" "$DOMAIN_GRAPH"; do
+    if [ ! -d "certbot/conf/live/$DOMAIN" ]; then
+        echo "--- Obtaining SSL certificate for $DOMAIN ---"
+        docker compose -f "$COMPOSE_FILE" run --rm certbot certonly \
+            --webroot -w /var/www/certbot \
+            --email admin@nurvan.web.id \
+            --agree-tos --no-eff-email \
+            -d "$DOMAIN" \
+            --force-renewal
+    else
+        echo "--- SSL certificate already exists for $DOMAIN ---"
+    fi
+done
 
-# 8. Restart nginx with full config (SSL)
+# 7. Restart nginx with full config (SSL)
 echo "--- Restarting nginx with SSL config ---"
 docker compose -f "$COMPOSE_FILE" restart nginx
 
-# 9. Start all services
+# 8. Start all services
 echo "--- Starting all services ---"
 docker compose -f "$COMPOSE_FILE" up -d
 
-# 10. Wait for health checks
+# 9. Wait for health checks
 echo "--- Waiting for services to be healthy ---"
-sleep 10
+sleep 15
 
-# 11. Verify deployment
+# 10. Verify deployment
 echo "--- Verifying deployment ---"
 docker compose -f "$COMPOSE_FILE" ps
 
 echo ""
 echo "=== Deployment Complete ==="
-echo "Memory Graph UI: https://$DOMAIN/"
-echo "MCP Server (SSE): https://$DOMAIN/sse"
-echo "MCP Messages: https://$DOMAIN/messages/"
+echo "Redis Commander:  https://$DOMAIN_REDIS/"
+echo "Memory Graph UI:  https://$DOMAIN_GRAPH/"
+echo "MCP Server (SSE): https://$DOMAIN_GRAPH/sse"
+echo "MCP Messages:     https://$DOMAIN_GRAPH/messages/"
+echo "MCP API:          https://$DOMAIN_GRAPH/api/"
 echo ""
 echo "Check logs: docker compose -f $COMPOSE_FILE logs -f"
 echo "Check cert renewal: docker compose -f $COMPOSE_FILE logs certbot"

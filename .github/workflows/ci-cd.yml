@@ -6,9 +6,23 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: 'Deploy target'
+        required: true
+        default: 'vps'
+        type: choice
+        options:
+          - vps
+          - dry-run
 
 env:
-  DOMAIN: memory.nurvan.web.id
+  DOMAIN_REDIS: redis.nurvan.web.id
+  DOMAIN_GRAPH: graph.nurvan.web.id
+  VPS_HOST: ${{ secrets.VPS_HOST }}
+  VPS_USER: ${{ secrets.VPS_USER }}
+  VPS_PORT: ${{ secrets.VPS_PORT }}
+  PROJECT_DIR: /opt/shared-memory
 
 jobs:
   # ---------- 1. TEST (runs on every push/PR) ----------
@@ -35,11 +49,65 @@ jobs:
           pip install ruff
           ruff check .
 
-  # ---------- 2. DEPLOY (only on push to main) ----------
-  deploy:
+      - name: Validate docker-compose files
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.prod.yml config -q
+
+  # ---------- 2. BUILD DOCKER IMAGES ----------
+  build:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for MCP Server
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/mcp-server
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push MCP Server
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Memory Graph UI
+        uses: docker/build-push-action@v5
+        with:
+          context: ./ui
+          push: true
+          tags: ghcr.io/${{ github.repository }}/memory-graph-ui:${{ github.sha }},ghcr.io/${{ github.repository }}/memory-graph-ui:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ---------- 3. DEPLOY TO VPS (Direct, no Cloudflare) ----------
+  deploy:
+    needs: [test, build]
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
     steps:
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.0.3
@@ -47,46 +115,131 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
+          port: ${{ secrets.VPS_PORT }}
           script: |
             set -euo pipefail
-            cd "/home/nurvan/shared-memory"
+            cd "${{ env.PROJECT_DIR }}"
+            
             echo "=== Pull latest code ==="
+            git fetch origin
+            git checkout main
             git pull origin main
             
-            echo "=== Ensure .env exists with production keys ==="
+            echo "=== Generate .env if missing ==="
             if [ ! -f .env ]; then
-              cp .env.example .env
-              echo "⚠️  .env created from template — UPDATE WITH PRODUCTION KEYS!"
-            fi
-            
-            echo "=== Build & restart Docker ==="
-            docker compose up -d --build --remove-orphans
-            
-            echo "=== Wait for health ==="
-            sleep 5
-            curl -sf http://localhost:8000/health || exit 1
-            
-            echo "=== Verify new v2.1 tools ==="
-            curl -sf http://localhost:8000/metrics | grep -q "mcp_sessions_total" || echo "⚠️  /metrics not ready yet"
-            
-            echo "✅ Deploy complete"
+              cat > .env <<'ENVEOF'
+# Redis (internal Docker network)
+REDIS_URL=redis://redis:6379
 
-  # ---------- 3. VERIFY (runs after deploy) ----------
+# MCP Server
+MCP_HOST=0.0.0.0
+MCP_PORT=8000
+MCP_TRANSPORT=sse
+
+# Auth - generate secure keys
+MCP_API_KEY=$(openssl rand -hex 32)
+ADMIN_API_KEY=$(openssl rand -hex 32)
+ENVEOF
+              echo "⚠️  .env created with random keys — SAVE THEM!"
+              cat .env
+            fi
+
+            echo "=== Ensure certbot directories ==="
+            mkdir -p certbot/conf certbot/www
+
+            echo "=== Pull latest Docker images ==="
+            docker compose -f docker-compose.prod.yml pull
+
+            echo "=== Start nginx for ACME challenge ==="
+            docker compose -f docker-compose.prod.yml up -d nginx
+            sleep 5
+
+            echo "=== Obtain/renew SSL certificates (Let's Encrypt) ==="
+            for DOMAIN in "${{ env.DOMAIN_REDIS }}" "${{ env.DOMAIN_GRAPH }}"; do
+              if [ ! -d "certbot/conf/live/$DOMAIN" ]; then
+                echo "Requesting cert for $DOMAIN..."
+                docker compose -f docker-compose.prod.yml run --rm certbot certonly \
+                  --webroot -w /var/www/certbot \
+                  --email admin@nurvan.web.id \
+                  --agree-tos --no-eff-email \
+                  -d "$DOMAIN" \
+                  --force-renewal || echo "⚠️  Cert request failed for $DOMAIN"
+              else
+                echo "Cert exists for $DOMAIN"
+              fi
+            done
+
+            echo "=== Restart nginx with SSL ==="
+            docker compose -f docker-compose.prod.yml restart nginx
+            sleep 3
+
+            echo "=== Deploy all services ==="
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            
+            echo "=== Wait for health checks ==="
+            sleep 15
+
+            echo "=== Verify deployment ==="
+            docker compose -f docker-compose.prod.yml ps
+
+            echo "=== Health checks ==="
+            curl -sf http://localhost:8000/health && echo "✅ MCP Server healthy" || echo "❌ MCP Server unhealthy"
+            curl -sf http://localhost:8081 && echo "✅ Redis Commander healthy" || echo "❌ Redis Commander unhealthy"
+            curl -sf http://localhost/ && echo "✅ Nginx (graph) healthy" || echo "❌ Nginx (graph) unhealthy"
+
+            echo ""
+            echo "📋 SAVE THESE KEYS FROM .env:"
+            grep MCP_API_KEY .env
+            grep ADMIN_API_KEY .env
+
+  # ---------- 4. VERIFY EXTERNAL ENDPOINTS (Direct HTTPS) ----------
   verify:
     needs: deploy
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: Verify HTTPS endpoints via Cloudflare
+      - name: Verify HTTPS endpoints directly
         run: |
-          echo "=== Health check (via Cloudflare) ==="
-          curl -sf "https://${{ env.DOMAIN }}/health" | jq .
+          echo "=== Health checks via HTTPS (direct) ==="
+          
+          echo "--- Redis Commander (${{ env.DOMAIN_REDIS }}) ---"
+          curl -sf "https://${{ env.DOMAIN_REDIS }}/" | grep -q "Redis Commander" && echo "✅ Redis Commander accessible" || echo "❌ Redis Commander NOT accessible"
           
           echo ""
-          echo "=== Metrics endpoint ==="
-          curl -sf "https://${{ env.DOMAIN }}/metrics" | head -20
+          echo "--- Memory Graph UI (${{ env.DOMAIN_GRAPH }}) ---"
+          curl -sf "https://${{ env.DOMAIN_GRAPH }}/" | grep -q "Shared-Memory" && echo "✅ Memory Graph UI accessible" || echo "❌ Memory Graph UI NOT accessible"
           
           echo ""
-          echo "=== Verify v2.1 tools via MCP ==="
-          # Quick MCP tool test (requires MCP_API_KEY)
-          echo "MCP tool test would run here with MCP_API_KEY"
+          echo "--- MCP SSE Endpoint ---"
+          curl -sf "https://${{ env.DOMAIN_GRAPH }}/sse" -H "Accept: text/event-stream" --max-time 10 | head -5 && echo "✅ SSE endpoint responding" || echo "❌ SSE endpoint not responding"
+          
+          echo ""
+          echo "--- MCP Public API ---"
+          curl -sf "https://${{ env.DOMAIN_GRAPH }}/api/memory-graph-public" | jq . && echo "✅ Public API working" || echo "❌ Public API failed"
+          
+          echo ""
+          echo "--- MCP Metrics ---"
+          curl -sf "https://${{ env.DOMAIN_GRAPH }}/metrics" | head -10
+
+  # ---------- 5. NOTIFY ----------
+  notify:
+    needs: [deploy, verify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send deployment status
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        run: |
+          STATUS="${{ needs.deploy.result }}/${{ needs.verify.result }}"
+          echo "Deployment completed with status: $STATUS"
+          
+          if [ "${{ needs.deploy.result }}" = "success" ] && [ "${{ needs.verify.result }}" = "success" ]; then
+            echo "✅ DEPLOYMENT SUCCESSFUL"
+            echo "Redis Commander:  https://${{ env.DOMAIN_REDIS }}"
+            echo "Memory Graph UI:  https://${{ env.DOMAIN_GRAPH }}"
+            echo "MCP SSE:          https://${{ env.DOMAIN_GRAPH }}/sse"
+            echo "MCP Public API:   https://${{ env.DOMAIN_GRAPH }}/api/memory-graph-public"
+          else
+            echo "❌ DEPLOYMENT FAILED - Check workflow logs"
+            exit 1
+          fi

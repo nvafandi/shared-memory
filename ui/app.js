@@ -79,6 +79,7 @@
     searchPrevBtn: document.getElementById("searchPrevBtn"),
     searchNextBtn: document.getElementById("searchNextBtn"),
     searchClearBtn: document.getElementById("searchClearBtn"),
+    searchCount: document.getElementById("searchCount"),
     dirLrBtn: document.getElementById("dirLrBtn"),
     dirTbBtn: document.getElementById("dirTbBtn"),
     graphViewport: document.getElementById("graphViewport"),
@@ -140,32 +141,16 @@
   // ===== Redis Fetch ====
   async function fetchRedisMemory({ isManual = false } = {}) {
     if (state.isEditing) return false;
-    const apiKey = state.apiKey;
     const pattern = state.pattern;
-    if (!apiKey) {
-      if (isManual) {
-        el.authPanel.classList.remove("hidden");
-        setStatus("AUTH REQUIRED", "status-warn");
-        el.redisStatsText.textContent = "Authentication required (x-api-key)";
-        el.authSubtitle.innerHTML = "Enter your <code>MCP_API_KEY</code> to read live JSON keys from Redis.";
-      }
-      return false;
-    }
 
     try {
       setStatus("LOADING", "status-warn");
-      const res = await fetch(`/api/memory?pattern=${encodeURIComponent(pattern)}&limit=100`, {
-        headers: { "x-api-key": apiKey }
-      });
+      // Use public endpoint - no API key required (like redis-commander)
+      const res = await fetch(`/api/memory-graph-public?pattern=${encodeURIComponent(pattern)}&limit=100`);
       if (!res.ok) {
-        if (res.status === 401) {
-          if (isManual) {
-            el.authPanel.classList.remove("hidden");
-            setStatus("INVALID KEY", "status-error");
-            el.redisStatsText.textContent = "Invalid API key (401)";
-            el.authSubtitle.innerHTML = "Enter your <code>MCP_API_KEY</code> to read live JSON keys from Redis.";
-          }
-          return false;
+        if (isManual) {
+          setStatus("ERROR", "status-error");
+          el.redisStatsText.textContent = `Failed: HTTP ${res.status}`;
         }
         throw new Error(`HTTP ${res.status}`);
       }
@@ -383,8 +368,32 @@
     const source = nodeById.get(edge.source);
     const target = nodeById.get(edge.target);
     if (!source || !target) return null;
-    const geom = computeEdgeGeometry(edge, nodeById, direction);
-    return geom;
+
+    const sx = source.x + CARD_WIDTH;
+    const sy = source.y + HEADER_H / 2;
+    const tx = target.x;
+    const ty = target.y + HEADER_H / 2;
+
+    if (direction === "TB") {
+      const sx2 = source.x + CARD_WIDTH / 2;
+      const sy2 = source.y + HEADER_H + source.rows.length * ROW_H + FOOTER_H;
+      const tx2 = target.x + CARD_WIDTH / 2;
+      const ty2 = target.y;
+      const mx = sx2;
+      const my = (sy2 + ty2) / 2;
+      return {
+        d: `M ${sx2} ${sy2} C ${mx} ${my} ${mx} ${my} ${tx2} ${ty2}`,
+        labelX: mx,
+        labelY: my
+      };
+    }
+
+    const mx = (sx + tx) / 2;
+    return {
+      d: `M ${sx} ${sy} C ${mx} ${sy} ${mx} ${ty} ${tx} ${ty}`,
+      labelX: mx,
+      labelY: (sy + ty) / 2
+    };
   }
 
   function highlightSourceLineForNode(nodeId, scroll = true) {
@@ -712,6 +721,108 @@
 
     // ===== Event Wiring ====
     function wireEvents() {
+      // ==== SEARCH ====
+      function search(jsonData, query) {
+        const results = [];
+        const searchRegex = new RegExp(query, "i");
+
+        function searchInPath(path, node) {
+          if (node === null) return [];
+          const matches = [];
+          const parts = path.split("/");
+          const lastPart = parts[parts.length - 1];
+          const fullPath = parts.join("/");
+
+          if (jsonData[path] !== null && jsonData[path] !== undefined) {
+            const value = jsonData[path];
+            if (typeof value === "string" && jsonData[path].indexOf(query) !== -1) {
+              results.push(path);
+            } else if (typeof value === "object" && value !== null) {
+              for (const key of Object.keys(value)) {
+                const newPath = path + "/" + key;
+                const matches = searchInPath(newPath, value);
+                results.push(...matches);
+              }
+            }
+          }
+
+          if (searchRegex.test(lastPart)) {
+            results.push(path);
+          }
+
+          return results;
+        }
+
+        function searchInObject(obj, path = "$") {
+          const matches = [];
+          for (const key of Object.keys(obj)) {
+            const newPath = path + (path === "$" ? "" : "/") + key;
+            const matches = searchInPath(newPath, jsonData[newPath]);
+            results.push(...matches);
+          }
+          return matches;
+        }
+
+        function searchInArray(array, path = "$") {
+          const matches = [];
+          for (let i = 0; i < array.length; i++) {
+            const item = array[i];
+            if (typeof item === "object" && item !== null) {
+              const matches = searchInPath(`${path}/${i}`, array[i]);
+              results.push(...matches);
+            } else {
+              const matches = searchInPath(path, array[i]);
+              results.push(...matches);
+            }
+          }
+          return matches;
+        }
+
+        function searchInObjectRecursive(obj, path = "$") {
+          const results = [];
+          for (const key of Object.keys(obj)) {
+            const newPath = path + (path === "$" ? "" : "/") + key;
+            const matches = searchInPath(newPath, obj[key]);
+            results.push(...matches);
+          }
+          return results;
+        }
+
+        if (Array.isArray(jsonData)) {
+          return searchInArray(jsonData, "$");
+        } else if (typeof jsonData === "object" && jsonData !== null) {
+          return searchInObjectRecursive(jsonData, "$");
+        }
+
+        return [];
+      }
+
+      function updateSearchUi() {
+        const count = state.searchMatches.length;
+        el.searchCount.textContent = count > 0 ? `${state.searchIndex + 1}/${count}` : "0/0";
+        el.searchCount.classList.toggle("hidden", count === 0);
+        el.searchPrevBtn.classList.toggle("hidden", count === 0);
+        el.searchNextBtn.classList.toggle("hidden", count === 0);
+        el.searchClearBtn.classList.toggle("hidden", count === 0);
+
+        // Highlight current match in JSON viewer
+        document.querySelectorAll(".json-line.search-match").forEach(el => el.classList.remove("search-match"));
+        if (state.searchIndex >= 0 && state.searchIndex < state.searchMatches.length) {
+          const matchPath = state.searchMatches[state.searchIndex];
+          const target = document.querySelector('.json-line[data-path="' + matchPath + '"]');
+          if (target) {
+            target.classList.add("search-match");
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }
+      }
+
+      function stepSearch(delta) {
+        if (state.searchMatches.length === 0) return;
+        state.searchIndex = (state.searchIndex + delta + state.searchMatches.length) % state.searchMatches.length;
+        updateSearchUi();
+      }
+
       // Auth
       el.authForm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -970,6 +1081,15 @@
           focusNode(targetId);
         }
       });
+    }
+
+    function startAutoRefresh() {
+      if (state.refreshTimer) clearInterval(state.refreshTimer);
+      state.refreshTimer = setInterval(() => {
+        if (state.autoRefresh && state.sourceMode === "redis" && !state.isEditing) {
+          fetchRedisMemory({ isManual: false });
+        }
+      }, 5000);
     }
 
     // ===== Boot =====
