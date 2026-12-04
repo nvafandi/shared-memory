@@ -13,7 +13,7 @@ services:
       retries: 5
     networks:
       - mcp-net
-
+  
   mcp-server:
     build: .
     container_name: mcp-shared-memory
@@ -30,7 +30,7 @@ services:
     networks:
       - mcp-net
     restart: unless-stopped
-
+  
   redis-commander:
     image: rediscommander/redis-commander:latest
     container_name: redis-commander
@@ -38,8 +38,10 @@ services:
       - REDIS_HOSTS=local:redis:6379
     networks:
       - mcp-net
+    ports:
+      - "8081:8081"
     restart: unless-stopped
-
+  
   memory-graph-ui:
     build:
       context: .
@@ -48,7 +50,7 @@ services:
     networks:
       - mcp-net
     restart: unless-stopped
-
+  
   nginx:
     image: nginx:alpine
     container_name: mcp-nginx
@@ -66,7 +68,7 @@ services:
     networks:
       - mcp-net
     restart: unless-stopped
-
+  
   certbot:
     image: certbot/certbot
     container_name: mcp-certbot
@@ -77,10 +79,10 @@ services:
     networks:
       - mcp-net
     restart: unless-stopped
-
+  
 networks:
   mcp-net:
     driver: bridge
-
+  
 volumes:
   redis_data:
