@@ -102,7 +102,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # ---------- 3. DEPLOY TO VPS ----------
+  # ---------- 3. DEPLOY TO VPS (Direct, no Cloudflare) ----------
   deploy:
     needs: [test, build]
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -154,7 +154,7 @@ ENVEOF
             docker compose -f docker-compose.prod.yml up -d nginx
             sleep 5
 
-            echo "=== Obtain/renew SSL certificates ==="
+            echo "=== Obtain/renew SSL certificates (Let's Encrypt) ==="
             for DOMAIN in "${{ env.DOMAIN_REDIS }}" "${{ env.DOMAIN_GRAPH }}"; do
               if [ ! -d "certbot/conf/live/$DOMAIN" ]; then
                 echo "Requesting cert for $DOMAIN..."
@@ -192,15 +192,15 @@ ENVEOF
             grep MCP_API_KEY .env
             grep ADMIN_API_KEY .env
 
-  # ---------- 4. VERIFY EXTERNAL ENDPOINTS ----------
+  # ---------- 4. VERIFY EXTERNAL ENDPOINTS (Direct HTTPS) ----------
   verify:
     needs: deploy
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: Verify HTTPS endpoints via Cloudflare
+      - name: Verify HTTPS endpoints directly
         run: |
-          echo "=== Health checks via Cloudflare ==="
+          echo "=== Health checks via HTTPS (direct) ==="
           
           echo "--- Redis Commander (${{ env.DOMAIN_REDIS }}) ---"
           curl -sf "https://${{ env.DOMAIN_REDIS }}/" | grep -q "Redis Commander" && echo "✅ Redis Commander accessible" || echo "❌ Redis Commander NOT accessible"
@@ -220,12 +220,6 @@ ENVEOF
           echo ""
           echo "--- MCP Metrics ---"
           curl -sf "https://${{ env.DOMAIN_GRAPH }}/metrics" | head -10
-
-      - name: Check Cloudflare tunnel status
-        run: |
-          echo "=== Cloudflare Tunnel Status ==="
-          curl -sf "https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/cfd_tunnel/719c5fa3-1828-4dae-93f1-9bc633808911" \
-            -H "Authorization: Bearer ${{ secrets.CLOUDFLARE_API_TOKEN }}" | jq .result.status
 
   # ---------- 5. NOTIFY ----------
   notify:
