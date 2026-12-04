@@ -31,6 +31,15 @@ services:
       - mcp-net
     restart: unless-stopped
 
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: redis-commander
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    networks:
+      - mcp-net
+    restart: unless-stopped
+
   memory-graph-ui:
     build:
       context: .
@@ -53,6 +62,7 @@ services:
     depends_on:
       - mcp-server
       - memory-graph-ui
+      - redis-commander
     networks:
       - mcp-net
     restart: unless-stopped
@@ -67,21 +77,6 @@ services:
     networks:
       - mcp-net
     restart: unless-stopped
-
-  headroom:
-    image: ghcr.io/headroomlabs-ai/headroom:latest
-    container_name: mcp-headroom
-    command: ["--host", "0.0.0.0", "--port", "8787"]
-    environment:
-      - HEADROOM_ALLOW_UNAUTHENTICATED_BIND=1
-    networks:
-      - mcp-net
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-          cpus: '0.5'
 
 networks:
   mcp-net:

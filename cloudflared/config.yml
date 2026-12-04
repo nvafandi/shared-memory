@@ -1,0 +1,9 @@
+tunnel: 719c5fa3-1828-4dae-93f1-9bc633808911
+credentials-file: /etc/cloudflared/719c5fa3-1828-4dae-93f1-9bc633808911.json
+
+ingress:
+  - hostname: redis.nurvan.web.id
+    service: http://localhost:8081
+  - hostname: graph.nurvan.web.id
+    service: http://localhost:80
+  - service: http_status:404
