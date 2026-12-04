@@ -6,6 +6,7 @@ Plus admin tools: health, stats, keys, flush, export, import
 import hmac
 import json
 import os
+import urllib.parse
 from datetime import UTC, datetime
 from typing import Any
 
@@ -292,6 +293,178 @@ async def admin_import(data: dict, api_key: str = "") -> dict:
         imported += 1
     return {"ok": True, "imported": imported}
 
+# ===== UI REST API HELPERS =====
+
+def _try_parse_json(raw: Any) -> Any:
+    """Parse JSON string values into native Python structures when possible."""
+    if not isinstance(raw, str):
+        return raw
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return raw
+
+def _extract_used_memory_human(info: Any) -> str | None:
+    if isinstance(info, dict):
+        return info.get("used_memory_human")
+    if isinstance(info, str):
+        return next(
+            (line.split(":", 1)[1] for line in info.split("\r\n") if line.startswith("used_memory_human:")),
+            None,
+        )
+    return None
+
+async def fetch_redis_snapshot(pattern: str = "*", limit: int = 500) -> dict[str, Any]:
+    """Read Redis keys matching `pattern`, decode JSON values, and return a snapshot."""
+    safe_limit = max(1, min(limit, 2000))
+    client = await rc.connect()
+    keys = sorted(await rc.scan_keys(pattern or "*"))
+    matched_count = len(keys)
+    truncated = matched_count > safe_limit
+    selected_keys = keys[:safe_limit]
+
+    total_keys_in_db = await client.dbsize()
+    info = await client.info("memory")
+    used_mem = _extract_used_memory_human(info)
+
+    entries: list[dict[str, Any]] = []
+    if selected_keys:
+        meta_pipe = client.pipeline(transaction=False)
+        for k in selected_keys:
+            meta_pipe.type(k)
+            meta_pipe.ttl(k)
+        meta_results = await meta_pipe.execute()
+
+        types_and_ttls: list[tuple[str, str, int]] = []
+        val_pipe = client.pipeline(transaction=False)
+        fetch_indices: list[int] = []
+
+        for idx, k in enumerate(selected_keys):
+            raw_type = meta_results[idx * 2]
+            key_type = raw_type.decode("utf-8") if isinstance(raw_type, bytes) else str(raw_type)
+            ttl_val = int(meta_results[idx * 2 + 1])
+            types_and_ttls.append((k, key_type, ttl_val))
+
+            if key_type == "string":
+                val_pipe.get(k)
+                fetch_indices.append(idx)
+            elif key_type == "hash":
+                val_pipe.hgetall(k)
+                fetch_indices.append(idx)
+            elif key_type == "list":
+                val_pipe.lrange(k, 0, -1)
+                fetch_indices.append(idx)
+            elif key_type == "set":
+                val_pipe.smembers(k)
+                fetch_indices.append(idx)
+            elif key_type == "zset":
+                val_pipe.zrange(k, 0, -1, withscores=True)
+                fetch_indices.append(idx)
+
+        fetched_values = await val_pipe.execute() if fetch_indices else []
+        value_by_idx = dict(zip(fetch_indices, fetched_values))
+
+        for idx, (k, key_type, ttl_val) in enumerate(types_and_ttls):
+            raw_val = value_by_idx.get(idx)
+            decoded_val: Any
+            if key_type == "string":
+                decoded_val = _try_parse_json(raw_val)
+            elif key_type == "hash" and isinstance(raw_val, dict):
+                decoded_val = {hk: _try_parse_json(hv) for hk, hv in raw_val.items()}
+            elif key_type == "list" and isinstance(raw_val, list):
+                decoded_val = [_try_parse_json(item) for item in raw_val]
+            elif key_type == "set" and isinstance(raw_val, (set, list)):
+                decoded_val = sorted((_try_parse_json(item) for item in raw_val), key=lambda x: str(x))
+            elif key_type == "zset" and isinstance(raw_val, list):
+                decoded_val = [{"member": _try_parse_json(m), "score": s} for m, s in raw_val]
+            else:
+                decoded_val = None if raw_val is None else raw_val
+
+            entries.append({
+                "key": k,
+                "type": key_type,
+                "ttl": ttl_val,
+                "value": decoded_val,
+            })
+
+    return {
+        "ok": True,
+        "fetchedAt": datetime.now(UTC).isoformat(),
+        "pattern": pattern or "*",
+        "totalKeysInDb": total_keys_in_db,
+        "matchedKeys": matched_count,
+        "returnedKeys": len(entries),
+        "truncated": truncated,
+        "usedMemoryHuman": used_mem,
+        "entries": entries,
+    }
+
+def _extract_request_api_key(request) -> str:
+    header_key = request.headers.get("x-api-key", "").strip()
+    if header_key:
+        return header_key
+    auth_header = request.headers.get("authorization", "").strip()
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    return ""
+
+async def api_config_endpoint(request):
+    from starlette.responses import JSONResponse
+    return JSONResponse({
+        "authRequired": True,
+        "defaultPattern": "*",
+    })
+
+async def api_memory_endpoint(request):
+    from starlette.responses import JSONResponse
+    api_key = _extract_request_api_key(request)
+    if not verify_api_key(api_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+
+    pattern = request.query_params.get("pattern", "*").strip() or "*"
+    try:
+        limit = int(request.query_params.get("limit", "500"))
+    except ValueError:
+        limit = 500
+
+    try:
+        snapshot = await fetch_redis_snapshot(pattern=pattern, limit=limit)
+        return JSONResponse(snapshot)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+async def api_memory_graph_endpoint(request):
+    from starlette.responses import JSONResponse
+    api_key = _extract_request_api_key(request)
+    if not verify_api_key(api_key):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    
+    pattern = request.query_params.get("pattern", "*").strip() or "*"
+    try:
+        limit = int(request.query_params.get("limit", "500"))
+    except ValueError:
+        limit = 500
+        
+    try:
+        snapshot = await fetch_redis_snapshot(pattern=pattern, limit=limit)
+        return JSONResponse(snapshot)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+async def api_memory_graph_public_endpoint(request):
+    """Unauthenticated endpoint for memory graph data - no API key required"""
+    pattern = request.query_params.get("pattern", "*").strip() or "*"
+    try:
+        limit = int(request.query_params.get("limit", "500"))
+    except ValueError:
+        limit = 500
+        
+    try:
+        snapshot = await fetch_redis_snapshot(pattern=pattern, limit=limit)
+        return JSONResponse(snapshot)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
 # ===== ENTRYPOINT =====
 
 
@@ -308,6 +481,22 @@ class XApiKeyMiddleware:
     def __init__(self, app):
         self.app = app
 
+    def _normalize_session_id(self, query_string: bytes) -> bytes:
+        """Normalize session_id in query string from 32-char hex to UUID with dashes."""
+        if not query_string:
+            return query_string
+        try:
+            parsed = urllib.parse.parse_qs(query_string.decode("latin-1"))
+            if "session_id" in parsed:
+                sid = parsed["session_id"][0]
+                if len(sid) == 32 and all(c in "0123456789abcdefABCDEF" for c in sid):
+                    normalized = f"{sid[:8]}-{sid[8:12]}-{sid[12:16]}-{sid[16:20]}-{sid[20:]}"
+                    parsed["session_id"] = [normalized]
+                    return urllib.parse.urlencode(parsed, doseq=True).encode("latin-1")
+        except (ValueError, KeyError, IndexError):
+            pass
+        return query_string
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] != "POST":
             await self.app(scope, receive, send)
@@ -318,6 +507,10 @@ class XApiKeyMiddleware:
             if name.lower() == b"x-api-key":
                 key = value.decode("latin-1")
                 break
+                
+        # Normalize session_id in query string for SSE connections
+        if "query_string" in scope and scope["query_string"]:
+            scope["query_string"] = self._normalize_session_id(scope["query_string"])
 
         body = b""
         more_body = True
@@ -425,4 +618,8 @@ if __name__ == "__main__":
         app = mcp_app
         app.add_route("/health", lambda req: JSONResponse({"status": "ok"}), methods=["GET"])
         app.add_route("/metrics", metrics_endpoint, methods=["GET"])
+        app.add_route("/api/config", api_config_endpoint, methods=["GET"])
+        app.add_route("/api/memory", api_memory_endpoint, methods=["GET"])
+        app.add_route("/api/memory-graph", api_memory_graph_endpoint, methods=["GET"])
+        app.add_route("/api/memory-graph-public", api_memory_graph_public_endpoint, methods=["GET"])
         uvicorn.run(app, host=host, port=port)

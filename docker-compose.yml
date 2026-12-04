@@ -44,6 +44,20 @@ services:
     networks:
       - mcp-net
 
+  memory-graph-ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    container_name: mcp-memory-graph
+    ports:
+      - "0.0.0.0:8082:8080"   # UI exposed on 8082 (avoid conflict with redis-commander on 8081)
+    depends_on:
+      mcp-server:
+        condition: service_started
+    networks:
+      - mcp-net
+    restart: unless-stopped
+
 networks:
   mcp-net:
 
