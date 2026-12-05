@@ -1,0 +1,251 @@
+- generic [ref=f70e1]:
+  - banner [ref=f70e2]:
+    - generic [ref=f70e3]:
+      - generic [ref=f70e4]:
+        - generic [ref=f70e5]: MEMORY
+        - generic [ref=f70e6]: iGraph
+      - generic [ref=f70e7]:
+        - generic [ref=f70e8]: LOADING
+        - button "Live 5s" [ref=f70e9] [cursor=pointer]
+        - button "API Key" [ref=f70e12] [cursor=pointer]
+        - button "Config" [active] [ref=f70e13] [cursor=pointer]
+        - button "↻ Refresh" [ref=f70e14] [cursor=pointer]
+  - main [ref=f70e15]:
+    - region "API Configuration" [ref=f70e279]:
+      - generic [ref=f70e280]:
+        - generic [ref=f70e281]: CONFIG
+        - button "✕" [ref=f70e282]
+      - generic [ref=f70e283]:
+        - generic [ref=f70e284]: API URL
+        - textbox "API URL" [ref=f70e285]:
+          - /placeholder: https://memory.nurvan.web.id/api/memory
+        - generic [ref=f70e286]: API Key (x-api-key)
+        - textbox "API Key (x-api-key)" [ref=f70e287]:
+          - /placeholder: Enter API key
+        - button "Save" [ref=f70e288] [cursor=pointer]
+    - generic [ref=f70e16]:
+      - generic [ref=f70e17]:
+        - generic [ref=f70e18]: Shared Memory › Redis JSON Graph
+        - generic [ref=f70e19]:
+          - heading "Memory Graph Visualizer" [level=1] [ref=f70e20]
+          - generic [ref=f70e21]: INTERACTIVE
+          - generic [ref=f70e22]: REDIS
+          - generic [ref=f70e23]: 0 nodes · depth 0
+      - generic [ref=f70e24]:
+        - generic [ref=f70e25]:
+          - generic [ref=f70e26]: PATTERN
+          - textbox "PATTERN" [ref=f70e27]:
+            - /placeholder: session:*
+            - text: "*"
+          - combobox "Redis key pattern presets" [ref=f70e28]:
+            - option "All (*)" [selected]
+            - option "session:*"
+            - option "orch:*"
+            - option "agent:*"
+            - option "knowledge:*"
+        - group "Key grouping mode" [ref=f70e29]:
+          - button "TREE (:)" [ref=f70e30] [cursor=pointer]
+          - button "FLAT KEYS" [ref=f70e31] [cursor=pointer]
+    - generic [ref=f70e33]:
+      - generic [ref=f70e34]:
+        - generic [ref=f70e35]:
+          - generic [ref=f70e36]:
+            - generic [ref=f70e37]: SOURCE JSON
+            - button "Redis" [ref=f70e38] [cursor=pointer]
+          - button "↗ Full view" [ref=f70e39] [cursor=pointer]
+        - generic "Formatted JSON source with line numbers" [ref=f70e41]:
+          - generic [ref=f70e289] [cursor=pointer]:
+            - text: "{\\n"
+            - generic [ref=f70e290]: "\"graph_sample\""
+            - text: ": {\\n"
+            - generic [ref=f70e291]: "\"type\""
+            - text: ":"
+            - generic [ref=f70e292]: "\"graph\""
+            - text: ","
+          - generic [ref=f70e293] [cursor=pointer]:
+            - generic [ref=f70e294]: "\"data\""
+            - text: ": {\\n"
+            - generic [ref=f70e295]: "\"nodes\""
+            - text: ":"
+            - generic [ref=f70e296]: "[\\n [object Object],"
+          - generic [ref=f70e297] [cursor=pointer]: "[object Object]\\n ],"
+          - generic [ref=f70e298] [cursor=pointer]:
+            - generic [ref=f70e299]: "\"edges\""
+            - text: ":"
+            - generic [ref=f70e300]: "[\\n [object Object]\\n ]"
+            - text: "\\n }\\n },"
+          - generic [ref=f70e301] [cursor=pointer]:
+            - generic [ref=f70e302]: "\"pipeline:demo-session-001:analyst\""
+            - text: ": {\\n"
+            - generic [ref=f70e303]: "\"stage\""
+            - text: ":"
+            - generic [ref=f70e304]: "\"analyst\""
+            - text: ","
+          - generic [ref=f70e305] [cursor=pointer]:
+            - generic [ref=f70e306]: "\"status\""
+            - text: ":"
+            - generic [ref=f70e307]: "\"done\""
+            - text: ","
+          - generic [ref=f70e308] [cursor=pointer]:
+            - generic [ref=f70e309]: "\"summary\""
+            - text: ":"
+            - generic [ref=f70e310]: "\"Root cause: non-atomic refresh\""
+            - text: "\\n },"
+          - generic [ref=f70e311] [cursor=pointer]:
+            - generic [ref=f70e312]: "\"pipeline:demo-session-001:developer\""
+            - text: ": {\\n"
+            - generic [ref=f70e313]: "\"stage\""
+            - text: ":"
+            - generic [ref=f70e314]: "\"developer\""
+            - text: ","
+          - generic [ref=f70e315] [cursor=pointer]:
+            - generic [ref=f70e316]: "\"status\""
+            - text: ":"
+            - generic [ref=f70e317]: "\"done\""
+            - text: ","
+          - generic [ref=f70e318] [cursor=pointer]:
+            - generic [ref=f70e319]: "\"summary\""
+            - text: ":"
+            - generic [ref=f70e320]: "\"Implemented mutex + retry\""
+            - text: "\\n },"
+          - generic [ref=f70e321] [cursor=pointer]:
+            - generic [ref=f70e322]: "\"pipeline:demo-session-001:orchestrator\""
+            - text: ": {\\n"
+            - generic [ref=f70e323]: "\"stage\""
+            - text: ":"
+            - generic [ref=f70e324]: "\"orchestrator\""
+            - text: ","
+          - generic [ref=f70e325] [cursor=pointer]:
+            - generic [ref=f70e326]: "\"status\""
+            - text: ":"
+            - generic [ref=f70e327]: "\"done\""
+            - text: ","
+          - generic [ref=f70e328] [cursor=pointer]:
+            - generic [ref=f70e329]: "\"summary\""
+            - text: ":"
+            - generic [ref=f70e330]: "\"Triaged as JWT race condition\""
+            - text: "\\n },"
+          - generic [ref=f70e331] [cursor=pointer]:
+            - generic [ref=f70e332]: "\"pipeline:demo-session-001:reviewer\""
+            - text: ": {\\n"
+            - generic [ref=f70e333]: "\"stage\""
+            - text: ":"
+            - generic [ref=f70e334]: "\"reviewer\""
+            - text: ","
+          - generic [ref=f70e335] [cursor=pointer]:
+            - generic [ref=f70e336]: "\"status\""
+            - text: ":"
+            - generic [ref=f70e337]: "\"done\""
+            - text: ","
+          - generic [ref=f70e338] [cursor=pointer]:
+            - generic [ref=f70e339]: "\"summary\""
+            - text: ":"
+            - generic [ref=f70e340]: "\"Approved: minimal fix, tests pass\""
+            - text: "\\n },"
+          - generic [ref=f70e341] [cursor=pointer]:
+            - generic [ref=f70e342]: "\"pipeline:demo-session-001:tester\""
+            - text: ": {\\n"
+            - generic [ref=f70e343]: "\"stage\""
+            - text: ":"
+            - generic [ref=f70e344]: "\"tester\""
+            - text: ","
+          - generic [ref=f70e345] [cursor=pointer]:
+            - generic [ref=f70e346]: "\"status\""
+            - text: ":"
+            - generic [ref=f70e347]: "\"done\""
+            - text: ","
+          - generic [ref=f70e348] [cursor=pointer]:
+            - generic [ref=f70e349]: "\"summary\""
+            - text: ":"
+            - generic [ref=f70e350]: "\"Concurrent login test passes\""
+            - text: "\\n },"
+          - generic [ref=f70e351] [cursor=pointer]:
+            - generic [ref=f70e352]: "\"session:demo-session-001\""
+            - text: ": {\\n"
+            - generic [ref=f70e353]: "\"sessionId\""
+            - text: ":"
+            - generic [ref=f70e354]: "\"demo-session-001\""
+            - text: ","
+          - generic [ref=f70e355] [cursor=pointer]:
+            - generic [ref=f70e356]: "\"agentId\""
+            - text: ":"
+            - generic [ref=f70e357]: "\"orchestrator\""
+            - text: ","
+          - generic [ref=f70e358] [cursor=pointer]:
+            - generic [ref=f70e359]: "\"taskSummary\""
+            - text: ":"
+            - generic [ref=f70e360]: "\"Fix auth bug in login flow\""
+            - text: ","
+          - generic [ref=f70e361] [cursor=pointer]:
+            - generic [ref=f70e362]: "\"outcome\""
+            - text: ":"
+            - generic [ref=f70e363]: "\"success\""
+            - text: ","
+          - generic [ref=f70e364] [cursor=pointer]:
+            - generic [ref=f70e365]: "\"decisions\""
+            - text: ":"
+            - generic [ref=f70e366]: "[\\n [object Object],"
+          - generic [ref=f70e367] [cursor=pointer]: "[object Object],"
+          - generic [ref=f70e368] [cursor=pointer]: "[object Object],"
+          - generic [ref=f70e369] [cursor=pointer]: "[object Object],"
+          - generic [ref=f70e370] [cursor=pointer]: "[object Object]\\n ],"
+          - generic [ref=f70e371] [cursor=pointer]:
+            - generic [ref=f70e372]: "\"errors\""
+            - text: ":"
+            - generic [ref=f70e373]: "[]"
+            - text: ","
+          - generic [ref=f70e374] [cursor=pointer]:
+            - generic [ref=f70e375]: "\"userCorrections\""
+            - text: ":"
+            - generic [ref=f70e376]: "[]"
+            - text: ","
+          - generic [ref=f70e377] [cursor=pointer]:
+            - generic [ref=f70e378]: "\"beliefUpdates\""
+            - text: ":"
+            - generic [ref=f70e379]: "[\\n [object Object],"
+          - generic [ref=f70e380] [cursor=pointer]: "[object Object],"
+          - generic [ref=f70e381] [cursor=pointer]: "[object Object],"
+          - generic [ref=f70e382] [cursor=pointer]: "[object Object]\\n ],"
+          - generic [ref=f70e383] [cursor=pointer]:
+            - generic [ref=f70e384]: "\"updatedAt\""
+            - text: ":"
+            - generic [ref=f70e385]: "\"2026-12-04T04:19:15.052113+00:00\""
+            - text: "\\n },"
+          - generic [ref=f70e386] [cursor=pointer]:
+            - generic [ref=f70e387]: "\"test_data\""
+            - text: ": {\\n"
+            - generic [ref=f70e388]: "\"nodes\""
+            - text: ":"
+            - generic [ref=f70e389]: "[\\n [object Object],"
+          - generic [ref=f70e390] [cursor=pointer]: "[object Object]\\n ],"
+          - generic [ref=f70e391] [cursor=pointer]:
+            - generic [ref=f70e392]: "\"edges\""
+            - text: ":"
+            - generic [ref=f70e393]: "[\\n [object Object]\\n ]"
+            - text: "\\n }\\n}"
+      - separator "Resize source and graph panes" [ref=f70e147]:
+        - generic [ref=f70e148]: ⋮
+      - generic [ref=f70e149]:
+        - generic [ref=f70e150]:
+          - generic [ref=f70e151]:
+            - generic [ref=f70e152]: GRAPH
+            - generic [ref=f70e153]:
+              - generic [aria-hidden] [ref=f70e154]: ⌕
+              - textbox "Search keys & values..." [ref=f70e155]
+              - button "Previous search match" [ref=f70e156] [cursor=pointer]: ˄
+              - button "Next search match" [ref=f70e157] [cursor=pointer]: ˅
+          - group "Graph layout direction" [ref=f70e158]:
+            - button "→" [ref=f70e159] [cursor=pointer]
+            - button "↓" [ref=f70e160] [cursor=pointer]
+        - generic [ref=f70e161]:
+          - generic [ref=f70e162]:
+            - button "+" [ref=f70e163] [cursor=pointer]
+            - button "−" [ref=f70e164] [cursor=pointer]
+            - button "[ ]" [ref=f70e165] [cursor=pointer]
+          - generic: Redis JSON iGraph
+        - generic [ref=f70e166]: 0 nodes · 0 links · select a node for its path
+    - generic [ref=f70e169]:
+      - generic [ref=f70e170]:
+        - generic [ref=f70e171]: HELP
+        - generic [ref=f70e172]: Click any node card to inspect its JSONPath and highlight its source lines. Arrays of uniform records fold into SHAPE cards.
+      - generic [ref=f70e173]: "Failed: node.children is not iterable"

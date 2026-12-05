@@ -11,6 +11,15 @@
       "env": {
         "MCP_API_KEY": "<your-api-key>"
       }
+    },
+    "shellion": {
+      "command": "C:/Users/nvafandi/shellion/.venv/Scripts/python.exe",
+      "args": [
+        "C:/Users/nvafandi/shellion/server.py"
+      ],
+      "env": {
+        "SSH_CREDENTIALS_FILE": "C:/Users/nvafandi/.ssh/shellion.json"
+      }
     }
   }
 }
