@@ -23,6 +23,9 @@
         <button id="apiKeyBtn" class="brutal-btn brutal-btn-sm" type="button" data-help="Configure the x-api-key used to authenticate with /api/memory">
           API Key
         </button>
+        <button id="configBtn" class="brutal-btn brutal-btn-sm" type="button" data-help="Configure API URL and key for Memory Graph">
+          Config
+        </button>
         <button id="refreshTopBtn" class="brutal-btn brutal-btn-sm brutal-btn-yellow" type="button" data-help="Fetch the latest keys and JSON payloads from Redis now">
           ↻ Refresh
         </button>
@@ -51,6 +54,21 @@
         <input id="apiKeyInput" type="password" class="brutal-input" placeholder="Paste MCP_API_KEY..." autocomplete="off">
         <button class="brutal-btn brutal-btn-sm brutal-btn-yellow" type="submit">Connect</button>
         <button id="closeAuthBtn" class="brutal-btn brutal-btn-sm" type="button" title="Hide">✕</button>
+      </form>
+    </section>
+
+    <!-- Config Panel (hidden by default) -->
+    <section id="configPanel" class="config-panel hidden" aria-label="API Configuration">
+      <div class="config-panel-header">
+        <span class="badge badge-blue">CONFIG</span>
+        <button id="closeConfigBtn" class="config-close-btn" type="button" title="Hide">✕</button>
+      </div>
+      <form id="configForm" class="config-form">
+        <label for="configApiUrl">API URL</label>
+        <input id="configApiUrl" type="text" placeholder="https://memory.nurvan.web.id/api/memory" />
+        <label for="configApiKey">API Key (x-api-key)</label>
+        <input id="configApiKey" type="password" placeholder="Enter API key" />
+        <button type="submit" class="brutal-btn brutal-btn-sm">Save</button>
       </form>
     </section>
 

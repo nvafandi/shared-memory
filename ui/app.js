@@ -12,9 +12,11 @@
   const TB_Y_GAP = 86;
   const SCHEMA_THRESHOLD = 4;
   const API_KEY_STORAGE = "shared_memory_api_key";
+  const API_URL_STORAGE = "shared_memory_api_url";
 
   const state = {
     apiKey: localStorage.getItem(API_KEY_STORAGE) || "dev-test-key-123",
+    apiUrl: localStorage.getItem(API_URL_STORAGE) || "",
     sourceMode: "redis", // "redis" | "sample" | "custom"
     groupMode: "tree",   // "tree" | "flat"
     pattern: "*",
@@ -73,6 +75,12 @@
     authPanel: document.getElementById("authPanel"),
     authForm: document.getElementById("authForm"),
     authSubtitle: document.getElementById("authSubtitle"),
+    configBtn: document.getElementById("configBtn"),
+    configPanel: document.getElementById("configPanel"),
+    closeConfigBtn: document.getElementById("closeConfigBtn"),
+    configForm: document.getElementById("configForm"),
+    configApiUrl: document.getElementById("configApiUrl"),
+    configApiKey: document.getElementById("configApiKey"),
     redisStatsText: document.getElementById("redisStatsText"),
     connStatus: document.getElementById("connStatus"),
     searchInput: document.getElementById("searchInput"),
@@ -145,8 +153,16 @@
 
     try {
       setStatus("LOADING", "status-warn");
-      // Use public endpoint - no API key required (like redis-commander)
-      const res = await fetch(`/api/memory-graph-public?pattern=${encodeURIComponent(pattern)}&limit=100`);
+      // Use custom API endpoint with x-api-key when configured, otherwise public endpoint
+      let fetchUrl = `/api/memory-graph-public?pattern=${encodeURIComponent(pattern)}&limit=100`;
+      const fetchOpts = {};
+      if (state.apiUrl) {
+        fetchUrl = `${state.apiUrl}?pattern=${encodeURIComponent(pattern)}&limit=100`;
+        if (state.apiKey && state.apiKey !== "dev-test-key-123") {
+          fetchOpts.headers = { "x-api-key": state.apiKey };
+        }
+      }
+      const res = await fetch(fetchUrl, fetchOpts);
       if (!res.ok) {
         if (isManual) {
           setStatus("ERROR", "status-error");
@@ -719,6 +735,7 @@
     const visibleNodes = nodes.filter(n => n.id === "$" || !n.collapsed).length;
     el.graphStats.textContent = visibleNodes + " nodes · " + edges.length + " links";
 
+  }
     // ===== Event Wiring ====
     function wireEvents() {
       // ==== SEARCH ====
@@ -834,6 +851,26 @@
       });
       el.closeAuthBtn.addEventListener("click", () => {
         el.authPanel.classList.add("hidden");
+      });
+
+      // Config panel
+      el.configBtn.addEventListener("click", () => {
+        el.configPanel.classList.remove("hidden");
+      });
+      el.closeConfigBtn.addEventListener("click", () => {
+        el.configPanel.classList.add("hidden");
+      });
+      el.configForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        state.apiUrl = el.configApiUrl.value.trim();
+        state.apiKey = el.configApiKey.value.trim();
+        if (state.apiUrl) localStorage.setItem(API_URL_STORAGE, state.apiUrl);
+        else localStorage.removeItem(API_URL_STORAGE);
+        if (state.apiKey) localStorage.setItem(API_KEY_STORAGE, state.apiKey);
+        else localStorage.removeItem(API_KEY_STORAGE);
+        el.configPanel.classList.add("hidden");
+        state.sourceMode = "redis";
+        await fetchRedisMemory({ isManual: true });
       });
 
       // Top controls
@@ -1095,10 +1132,12 @@
     // ===== Boot =====
     async function init() {
       wireEvents();
+      // Populate config panel with saved values
+      if (state.apiUrl) el.configApiUrl.value = state.apiUrl;
+      if (state.apiKey && state.apiKey !== "dev-test-key-123") el.configApiKey.value = state.apiKey;
       const ok = await fetchRedisMemory({ isManual: true });
       startAutoRefresh();
     }
 
     init();
-  }
 })();
