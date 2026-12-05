@@ -500,6 +500,7 @@
       path.setAttribute("stroke", "#1E1B2E");
       path.setAttribute("stroke-width", "2.5");
       path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("marker-end", "url(#arrowhead)");
       if (dash) path.setAttribute("stroke-dasharray", "6 4");
       el.edgesLayer.appendChild(path);
       const pill = document.createElementNS("http://www.w3.org/2000/svg", "rect");
