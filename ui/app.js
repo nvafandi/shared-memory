@@ -486,6 +486,25 @@
     el.nodesLayer.innerHTML = "";
     el.edgesLayer.innerHTML = "";
 
+    // Arrowhead marker (jsonigraph-style)
+    if (!el.graphSvg.querySelector("defs")) {
+      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+      const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+      marker.setAttribute("id", "arrowhead");
+      marker.setAttribute("viewBox", "0 0 10 10");
+      marker.setAttribute("refX", "9");
+      marker.setAttribute("refY", "5");
+      marker.setAttribute("markerWidth", "6");
+      marker.setAttribute("markerHeight", "6");
+      marker.setAttribute("orient", "auto-start-reverse");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
+      path.setAttribute("fill", "#1E1B2E");
+      marker.appendChild(path);
+      defs.appendChild(marker);
+      el.graphSvg.insertBefore(defs, el.graphSvg.firstChild);
+    }
+
     // Edges
     for (const edge of edges) {
       const geom = computeEdgeGeometry(edge, nodeById, state.direction);
