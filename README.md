@@ -1,127 +1,156 @@
-# Memory Graph Deployment Guide
+# Shared Memory MCP — Production Deployment
 
 ## Overview
-The Memory Graph UI provides a real-time visualization of the shared-memory state in the dev-team project. It shows:
-- Sessions and their pipeline stages
-- Agent connections to each stage
-- Decision and best practice nodes
-- Real-time highlighting of recently updated nodes
 
-## Deployment Options
+**Shared Memory MCP** is a persistent memory layer for AI agents with:
+- **MCP Server** (transaction/data layer) — SSE, Messages, REST API
+- **Redis Commander** (database UI) — Visual Redis management
+- **Memory Graph UI** (visualization) — Interactive graph of shared-memory state
 
-### Option 1: Docker Compose (Recommended for Development)
-```bash
-cd C:\Users\nurvan\Documents\project\nvafandi\shared-memory
-docker-compose up -d
+---
+
+## Architecture: Three Domains, Three Purposes
+
+| Domain | Service | Purpose |
+|--------|---------|---------|
+| **`memory.nurvan.web.id`** | **MCP Server** | Transaction/data layer - SSE, Messages, API, Health, Metrics |
+| **`redis.nurvan.web.id`** | **Redis Commander** | Visual UI for Redis database management |
+| **`graph.nurvan.web.id`** | **Memory Graph UI** | Visualization of shared-memory state |
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                         VPS: 103.155.224.225                         │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │                    Nginx Reverse Proxy                       │   │
+│  │  ┌────────────────┐  ┌────────────────┐  ┌──────────────┐  │   │
+│  │  │ memory.nurvan. │  │ redis.nurvan.  │  │ graph.nurvan.│  │   │
+│  │  │ web.id         │  │ web.id         │  │ web.id       │  │   │
+│  │  │ (MCP Server)   │  │ (Redis UI)     │  │ (Graph UI)   │  │   │
+│  │  └───────┬────────┘  └───────┬────────┘  └──────┬───────┘  │   │
+│  └──────────┼──────────────────┼───────────────────┼──────────┘   │
+│             │                  │                   │              │
+│     ┌───────▼───────┐  ┌───────▼───────┐  ┌────────▼────────┐    │
+│     │  MCP Server   │  │Redis Commander│  │ Memory Graph UI │    │
+│     │  (port 8000)  │  │  (port 8081)  │  │  (port 8080)    │    │
+│     └───────┬───────┘  └───────┬───────┘  └────────┬────────┘    │
+│             │                  │                   │              │
+│             └──────────────────┼───────────────────┘              │
+│                                ▼                                  │
+│                       ┌────────────────┐                          │
+│                       │    Redis       │                          │
+│                       │  (port 6379)   │                          │
+│                       └────────────────┘                          │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
-### Option 2: Production Deployment (VPS) - Dual Domain HTTPS
-For production deployment on VPS with dual-domain routing:
+---
 
-| Domain | Service | Description |
-|--------|---------|-------------|
-| `redis.nurvan.web.id` | Redis Commander | Redis database management UI |
-| `graph.nurvan.web.id` | Memory Graph UI + MCP | Memory visualization + MCP SSE/API endpoints |
+## Quick Start
 
-## Production Deployment (VPS)
+### Production Deployment (VPS)
 
-### Prerequisites
-- VPS: `103.155.224.225` (SSH port `26421`, user `nurvan`)
-- DNS: A records for `redis.nurvan.web.id` and `graph.nurvan.web.id` → VPS IP
-- Ports 80/443 open on VPS firewall
-- Domain DNS managed by Cloudflare (DNS-only mode, not proxied for Let's Encrypt)
-
-### Quick Deploy (Automated)
 ```bash
 # On VPS
 cd /opt/shared-memory
-git pull origin feature/redis-ui-v2
+git pull origin main
 chmod +x deploy_vps_standalone.sh
 ./deploy_vps_standalone.sh
 ```
 
-### Manual Deployment Steps
+### Local Development
 
-1. **Connect via SSH**
-   ```bash
-   ssh -p 26421 nurvan@103.155.224.225
-   cd /opt/shared-memory
-   ```
+```bash
+docker-compose up -d
+# MCP Server: http://localhost:8000
+# Redis Commander: http://localhost:8081
+# Memory Graph UI: http://localhost:8082
+```
 
-2. **Pull latest changes**
-   ```bash
-   git pull origin feature/redis-ui-v2
-   ```
-
-3. **Deploy with Docker Compose**
-   ```bash
-   docker compose -f docker-compose.prod.yml down --remove-orphans
-   docker compose -f docker-compose.prod.yml up -d
-   ```
-
-4. **Verify SSL certificates** (first time only)
-   ```bash
-   docker compose -f docker-compose.prod.yml run --rm certbot certonly \
-     --webroot -w /var/www/certbot \
-     --email admin@nurvan.web.id --agree-tos --no-eff-email \
-     -d redis.nurvan.web.id -d graph.nurvan.web.id
-   ```
-
-5. **Restart nginx to load SSL config**
-   ```bash
-   docker compose -f docker-compose.prod.yml restart nginx
-   ```
+---
 
 ## Access Points (Production)
 
 | Service | URL | Description |
 |---------|-----|-------------|
+| **MCP SSE** | `https://memory.nurvan.web.id/sse` | Server-Sent Events endpoint |
+| **MCP Messages** | `https://memory.nurvan.web.id/messages/` | POST endpoint for MCP messages |
+| **MCP Health** | `https://memory.nurvan.web.id/health` | Health check |
+| **MCP Metrics** | `https://memory.nurvan.web.id/metrics` | Prometheus metrics |
+| **MCP API** | `https://memory.nurvan.web.id/api/` | REST API (requires `x-api-key`) |
 | **Redis Commander** | `https://redis.nurvan.web.id` | Redis database management UI |
 | **Memory Graph UI** | `https://graph.nurvan.web.id` | Memory visualization dashboard |
-| **MCP SSE** | `https://graph.nurvan.web.id/sse` | Server-Sent Events endpoint for MCP |
-| **MCP Messages** | `https://graph.nurvan.web.id/messages/` | POST endpoint for MCP messages |
-| **MCP Health** | `https://graph.nurvan.web.id/health` | Health check endpoint |
-| **MCP Metrics** | `https://graph.nurvan.web.id/metrics` | Prometheus metrics |
-| **Public API** | `https://graph.nurvan.web.id/api/memory-graph-public` | Public read-only memory graph API |
 
-## Architecture
+---
 
+## API Keys (Production)
+
+> **⚠️ Store securely. Rotate periodically.**
+
+### MCP API Key (for authenticated API calls)
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Cloudflare DNS                           │
-│  redis.nurvan.web.id ──┐          ┌── graph.nurvan.web.id       │
-└────────────────────────┘          └──────────────────────────────┘
-         │                              │
-         ▼                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    VPS: 103.155.224.225                         │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │                   Nginx (ports 80/443)                    │  │
-│  │  ┌─────────────────────┐    ┌─────────────────────────┐  │  │
-│  │  │ redis.nurvan.web.id │    │ graph.nurvan.web.id     │  │  │
-│  │  │     (SSL + CSP)     │    │       (SSL)             │  │  │
-│  │  └──────────┬──────────┘    └───────────┬─────────────┘  │  │
-│  └─────────────┼───────────────────────────┼────────────────┘  │
-│                │                           │                   │
-│        ┌───────▼───────┐           ┌───────▼───────┐          │
-│        │Redis Commander│           │Memory Graph UI│          │
-│        │   (port 8081) │           │   (port 8080) │          │
-│        └───────────────┘           └───────┬───────┘          │
-│                                            │                  │
-│                                    ┌───────▼───────┐          │
-│                                    │  MCP Server   │          │
-│                                    │  (port 8000)  │          │
-│                                    │  - SSE        │          │
-│                                    │  - Messages   │          │
-│                                    │  - API        │          │
-│                                    └───────┬───────┘          │
-│                                            │                  │
-│                                    ┌───────▼───────┐          │
-│                                    │    Redis      │          │
-│                                    │  (port 6379)  │          │
-│                                    └───────────────┘          │
-└─────────────────────────────────────────────────────────────────┘
+INrL/ewkcLamG79hhuG17DfdSAqdUh29zDGNGqD3SkI=
 ```
+
+### Admin API Key (for admin endpoints)
+```
+jQb1PT1c1EVgLk5NV4xSEDVcVaiP+iqDbOZ26xaKR4w=
+```
+
+---
+
+## MCP Client Configuration
+
+### Using `mcp-remote` (Recommended)
+
+```json
+{
+  "mcpServers": {
+    "shared-memory": {
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "https://memory.nurvan.web.id/sse"
+      ]
+    }
+  }
+}
+```
+
+### Available MCP Tools
+
+| Tool | Description |
+|------|-------------|
+| `commit_session` | Store session record |
+| `get_session` | Retrieve session by ID |
+| `list_sessions` | List all sessions |
+| `set_key` | Store key-value pair |
+| `get_key` | Retrieve value by key |
+| `del_key` | Delete key |
+| `health` | Health check |
+| `stats` | Redis statistics |
+| `keys` | List all keys |
+| `flush` | Flush database |
+| `export` | Export all data |
+| `import` | Import data |
+
+---
+
+## REST API Usage
+
+```bash
+# Health check (no auth)
+curl -k https://memory.nurvan.web.id/health
+
+# Get full memory graph (requires API key)
+curl -k https://memory.nurvan.web.id/api/memory \
+  -H "x-api-key: INrL/ewkcLamG79hhuG17DfdSAqdUh29zDGNGqD3SkI="
+
+# Get specific key
+curl -k https://memory.nurvan.web.id/api/memory/keys/session:my-session \
+  -H "x-api-key: INrL/ewkcLamG79hhuG17DfdSAqdUh29zDGNGqD3SkI="
+```
+
+---
 
 ## Services Running on VPS
 
@@ -134,98 +163,64 @@ chmod +x deploy_vps_standalone.sh
 | `mcp-nginx` | 80, 443 (host) | Reverse proxy + SSL termination |
 | `mcp-certbot` | 80, 443 (internal) | SSL certificate auto-renewal |
 
-## Key Features
+---
 
-- **Real-time visualization** of shared-memory state
-- **Node highlighting**: Recently updated nodes have a pulsing red border
-- **Search & filter**: Find nodes by ID, label, or key pattern
-- **Detailed view**: Click any node to see key pattern, writer/readers, TTL, last updated, and sample data
-- **Export**: Download graph as JSON for external analysis
-- **Redis Commander**: Full Redis database management (keys, values, TTL, types)
-- **MCP Protocol**: Full SSE transport with session management
+## SSL Certificates
+
+- **Single certificate** with 3 SANs: `memory.nurvan.web.id`, `redis.nurvan.web.id`, `graph.nurvan.web.id`
+- **Valid until**: 2027-03-04
+- **Auto-renewal**: Certbot runs every 12 hours
+
+---
+
+## Documentation
+
+- [Usage Guide](docs/SHARED_MEMORY_USAGE.md) — Complete usage instructions
+- [VPS Deployment](DEPLOY_VPS.md) — Detailed deployment steps
+- [Ops Guide](ops/README.md) — Watchdog and service management
+- [UI Reference](ui/README.md) — Memory Graph UI features
+
+---
 
 ## CI/CD Pipeline
 
-GitHub Actions workflow (`.github/workflows/ci-cd.yml`) handles:
-1. **Test** - Run unit tests
-2. **Build** - Build Docker images, push to GHCR
-3. **Deploy** - SSH to VPS, pull images, deploy via docker-compose
-4. **Verify** - Health checks on both domains
-5. **Notify** - Deployment status
+GitHub Actions (`.github/workflows/ci-cd.yml`):
+1. **Test** → 2. **Build** → 3. **Deploy** → 4. **Verify** → 5. **Notify**
 
 Required GitHub Secrets:
 - `VPS_SSH_KEY` - Private SSH key (ed25519, no passphrase)
 - `VPS_HOST` - `103.155.224.225`
 - `VPS_USER` - `nurvan`
 - `VPS_PORT` - `26421`
+- `MCP_API_KEY` - Production API key
+- `ADMIN_API_KEY` - Production admin key
 
-## MCP Usage Examples
-
-### Connect via SSE (from client)
-```bash
-# Get SSE endpoint and session ID
-curl -k https://graph.nurvan.web.id/sse
-
-# Returns: event: endpoint / data: /messages/?session_id=<uuid>
-
-# Initialize session
-curl -k https://graph.nurvan.web.id/messages/?session_id=<uuid> \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
-
-# Call tools (commit_session, get_session, set_key, get_key, etc.)
-curl -k https://graph.nurvan.web.id/messages/?session_id=<uuid> \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"commit_session","arguments":{"sessionId":"my-session","agentId":"my-agent","taskSummary":"Task done","outcome":"success"}}}'
-```
-
-### Direct Redis Access (for debugging)
-```bash
-# On VPS
-docker exec mcp-redis redis-cli keys 'session:*'
-docker exec mcp-redis redis-cli get session:my-session
-```
-
-## Important Notes
-
-1. **SSL Certificates**: Single certificate covers both domains (SAN: `redis.nurvan.web.id`, `graph.nurvan.web.id`)
-2. **Auto-Renewal**: Certbot container runs continuously, renews every 12 hours
-3. **Network Security**: All services on isolated Docker network `mcp-net`
-4. **Resource Limits**: Redis has 256MB maxmemory with LRU eviction
-5. **CSP Headers**: Redis Commander requires `unsafe-eval` and `unsafe-inline` for ejs.min.js
-6. **Redis Commander**: Now fully functional with data loading (was previously "Loading...")
+---
 
 ## Troubleshooting
 
-### Check service status
 ```bash
+# Check service status
 docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs -f <service-name>
-```
 
-### Verify SSL certificates
-```bash
+# View logs
+docker compose -f docker-compose.prod.yml logs -f mcp-shared-memory
+
+# Test endpoints
+curl -k https://memory.nurvan.web.id/health
+curl -k https://memory.nurvan.web.id/sse --max-time 5
+
+# Verify SSL
 docker exec mcp-certbot certbot certificates
 ```
 
-### Test endpoints
-```bash
-curl -k https://127.0.0.1/ -H 'Host: redis.nurvan.web.id' | head -20
-curl -k https://127.0.0.1/ -H 'Host: graph.nurvan.web.id' | head -20
-curl -k https://127.0.0.1/health -H 'Host: graph.nurvan.web.id'
-curl -k https://127.0.0.1/sse -H 'Host: graph.nurvan.web.id' --max-time 5
-```
-
-### Redis Commander not loading data
-- Wait for JavaScript to load (initial HTML shows "Loading...")
-- Check browser console for CSP errors
-- Verify Redis connection: `docker logs redis-commander`
+---
 
 ## Deploy Order (Critical)
 
-1. Start Redis (`mcp-redis`)
-2. Start MCP Server (`mcp-shared-memory`) - depends on Redis healthy
-3. Start Redis Commander (`redis-commander`) - depends on Redis
-4. Start Memory Graph UI (`mcp-memory-graph`)
-5. Start Nginx (`mcp-nginx`) - depends on all upstream services
-6. Start Certbot (`mcp-certbot`) - for SSL auto-renewal
+1. Redis (`mcp-redis`)
+2. MCP Server (`mcp-shared-memory`) - depends on Redis healthy
+3. Redis Commander (`redis-commander`) - depends on Redis
+4. Memory Graph UI (`mcp-memory-graph`)
+5. Nginx (`mcp-nginx`) - depends on all upstream
+6. Certbot (`mcp-certbot`) - SSL auto-renewal

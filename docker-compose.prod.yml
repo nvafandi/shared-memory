@@ -79,7 +79,17 @@ services:
     networks:
       - mcp-net
     restart: unless-stopped
-  
+
+  headroom:
+    image: ghcr.io/headroomlabs-ai/headroom:latest
+    container_name: mcp-headroom
+    command: --host 0.0.0.0 --port 8787
+    environment:
+      - HEADROOM_ALLOW_UNAUTHENTICATED_BIND=1
+    networks:
+      - mcp-net
+    restart: unless-stopped
+   
 networks:
   mcp-net:
     driver: bridge
