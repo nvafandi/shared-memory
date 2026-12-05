@@ -1,0 +1,9 @@
+- generic [active]:
+  - link [ref=f2e3] [cursor=pointer]:
+    - /url: ./
+  - generic [ref=f2e6]:
+    - button "Refresh" [ref=f2e7] [cursor=pointer]
+    - button "Commands" [ref=f2e9] [cursor=pointer]
+    - link "More..." [ref=f2e12] [cursor=pointer]:
+      - /url: "#"
+  - generic [ref=f2e17]: "Current Server:"

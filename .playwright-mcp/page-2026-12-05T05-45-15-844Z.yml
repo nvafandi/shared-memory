@@ -1,0 +1,69 @@
+- generic [active] [ref=f31e1]:
+  - banner [ref=f31e2]:
+    - generic [ref=f31e3]:
+      - generic [ref=f31e4]:
+        - generic [ref=f31e5]: MEMORY
+        - generic [ref=f31e6]: iGraph
+      - generic [ref=f31e7]:
+        - generic [ref=f31e8]: CONNECTING
+        - button "Live 5s" [ref=f31e9] [cursor=pointer]
+        - button "Config" [ref=f31e12] [cursor=pointer]
+        - button "↻ Refresh" [ref=f31e13] [cursor=pointer]
+  - main [ref=f31e14]:
+    - generic [ref=f31e15]:
+      - generic [ref=f31e16]:
+        - generic [ref=f31e17]: Shared Memory › Redis JSON Graph
+        - generic [ref=f31e18]:
+          - heading "Memory Graph Visualizer" [level=1] [ref=f31e19]
+          - generic [ref=f31e20]: INTERACTIVE
+          - generic [ref=f31e21]: REDIS JSON
+          - generic [ref=f31e22]: 0 nodes · depth 0
+      - generic [ref=f31e23]:
+        - generic [ref=f31e24]:
+          - generic [ref=f31e25]: PATTERN
+          - textbox "PATTERN" [ref=f31e26]:
+            - /placeholder: session:*
+            - text: "*"
+          - combobox "Redis key pattern presets" [ref=f31e27]:
+            - option "All (*)" [selected]
+            - option "session:*"
+            - option "orch:*"
+            - option "agent:*"
+            - option "knowledge:*"
+        - group "Key grouping mode" [ref=f31e28]:
+          - button "TREE (:)" [ref=f31e29] [cursor=pointer]
+          - button "FLAT KEYS" [ref=f31e30] [cursor=pointer]
+    - generic [ref=f31e32]:
+      - generic [ref=f31e33]:
+        - generic [ref=f31e34]:
+          - generic [ref=f31e35]:
+            - generic [ref=f31e36]: SOURCE JSON
+            - button "Redis" [ref=f31e37] [cursor=pointer]
+          - button "↗ Full view" [ref=f31e38] [cursor=pointer]
+        - generic "Formatted JSON source with line numbers" [ref=f31e40]
+      - separator "Resize source and graph panes" [ref=f31e41]:
+        - generic [ref=f31e42]: ⋮
+      - generic [ref=f31e43]:
+        - generic [ref=f31e44]:
+          - generic [ref=f31e45]:
+            - generic [ref=f31e46]: GRAPH
+            - generic [ref=f31e47]:
+              - generic [aria-hidden] [ref=f31e48]: ⌕
+              - textbox "Search keys & values..." [ref=f31e49]
+              - button "Previous search match" [ref=f31e50] [cursor=pointer]: ˄
+              - button "Next search match" [ref=f31e51] [cursor=pointer]: ˅
+          - group "Graph layout direction" [ref=f31e52]:
+            - button "→" [ref=f31e53] [cursor=pointer]
+            - button "↓" [ref=f31e54] [cursor=pointer]
+        - generic [ref=f31e55]:
+          - generic [ref=f31e56]:
+            - button "+" [ref=f31e57] [cursor=pointer]
+            - button "−" [ref=f31e58] [cursor=pointer]
+            - button "[ ]" [ref=f31e59] [cursor=pointer]
+          - generic: Redis JSON iGraph
+        - generic [ref=f31e60]: 0 nodes · 0 links · select a node for its path
+    - generic [ref=f31e63]:
+      - generic [ref=f31e64]:
+        - generic [ref=f31e65]: HELP
+        - generic [ref=f31e66]: Click any node card to inspect its JSONPath and highlight its source lines. Arrays of uniform records fold into SHAPE cards.
+      - generic [ref=f31e67]: Waiting for Redis sync...
